@@ -239,7 +239,7 @@ export default function Hero() {
     leaving.current = true;
     setEntering(true);
     sessionStorage.setItem(ARRIVE_KEY, '1'); // the next page opens on the same green and fades it out
-    setTimeout(() => router.push(dest), 860); // the flash is full at 0.72s and the bloom done at 0.83s
+    setTimeout(() => router.push(dest), 1100); // the candle fills the screen by 0.85s and the flash is full at 1.05s
   };
   const heat = (on: boolean) => () => (hot.current = on);
 

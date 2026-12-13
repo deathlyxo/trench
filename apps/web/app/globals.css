@@ -325,13 +325,25 @@ p { margin: 0; }
 
 .sc-embers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
-/* entering: the candle keeps growing until its top runs off the screen while it burns white, then light floods
-   down from where it left. Only transform and opacity animate here, so the GPU does all of it. */
+/* entering: the candle grows taller, then wider until it swallows the whole screen while it burns white and its light
+   washes out the clouds. Only once it fills the screen does the green flash take over and the next page fade in.
+   Only transform and opacity animate here, so the GPU does all of it. Timeline: grow 0 to 0.85s, clouds wash out
+   0.4 to 0.75s, flash 0.8 to 1.05s, navigate at 1.1s (Hero.tsx). */
 .scene.entering { animation-play-state: paused; } /* stop the breathing light from recalculating the scene's filters */
-.scene.entering .candle-rig { will-change: transform; animation: sc-grow 0.6s cubic-bezier(0.55, 0, 0.9, 0.4) forwards; }
-@keyframes sc-grow { 0% { transform: none; } 18% { transform: scale(0.98, 0.96); } 100% { transform: scale(2.4, 3.4); } }
-/* while growing, the body stays solid down into the clouds: a stretched fade would look like the base lifting away */
-.scene.entering .candle-body, .scene.entering .candle-flare { -webkit-mask-image: linear-gradient(to top, transparent, #000 6%); mask-image: linear-gradient(to top, transparent, #000 6%); }
+.scene.entering .candle-rig { will-change: transform; animation: sc-grow 0.85s linear forwards; }
+/* scaleX 34 covers the viewport even where the candle is at its narrowest (60px on a 2000px-wide screen is the
+   worst case clamp() allows). The small translate pushes the base below the bottom edge once the clouds wash out. */
+@keyframes sc-grow {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); }
+  14% { transform: scale(0.98, 0.96); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.6); }
+  42% { transform: translateY(26%) scale(1.6, 3.4); animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.5); }
+  100% { transform: translateY(34%) scale(34, 3.8); }
+}
+.scene.entering .sc-clouds, .scene.entering .sc-fade { animation: sc-wash 0.35s 0.4s ease-in forwards; }
+@keyframes sc-wash { to { opacity: 0; } }
+/* while growing, the body stays solid all the way down: a stretched fade would look like the base lifting away, and
+   the base is below the bottom edge before the clouds wash out */
+.scene.entering .candle-body, .scene.entering .candle-flare { -webkit-mask-image: none; mask-image: none; }
 .scene.entering .candle-glow, .scene.entering .candle-aura { -webkit-mask-image: none; mask-image: none; }
 .candle-flare {
   position: absolute; inset: 0; opacity: 0; pointer-events: none; border-radius: 3px 3px 0 0;
@@ -346,15 +358,7 @@ p { margin: 0; }
   position: fixed; inset: 0; z-index: 100; pointer-events: none; visibility: hidden; opacity: 0; overflow: hidden;
   background: radial-gradient(130% 100% at 50% 0%, #f4fff8, #8dffc1 22%, #2fd18b 52%, #0f6e42);
 }
-/* a white bloom spreading down from the top centre, where the candle left the screen */
-.sc-burst::before {
-  content: ''; position: absolute; left: 50%; top: 0; width: 180vmax; height: 180vmax; margin: -90vmax 0 0 -90vmax; border-radius: 50%;
-  background: radial-gradient(closest-side, #fff, rgba(244, 255, 248, 0.85) 30%, rgba(141, 255, 193, 0) 70%);
-  transform: scale(0.08);
-}
-.sc-burst.on { visibility: visible; will-change: opacity; animation: sc-fade-in 0.42s 0.3s ease-in forwards; }
-.sc-burst.on::before { will-change: transform, opacity; animation: sc-bloom 0.55s 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
-@keyframes sc-bloom { 0% { transform: scale(0.08); opacity: 1; } 65% { opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+.sc-burst.on { visibility: visible; will-change: opacity; animation: sc-fade-in 0.25s 0.8s ease-in-out forwards; }
 
 /* copy: headline above, one line under the candle in the clouds, a quiet rail at the bottom */
 .scene-copy { position: relative; z-index: 3; padding-top: max(112px, 13vh); text-align: center; padding-inline: 20px; pointer-events: none; }
