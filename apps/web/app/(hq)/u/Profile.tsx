@@ -126,35 +126,37 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
           {!banner && <BannerArt seed={p.handle} />}
         </div>
         <div className="pf-id-body">
-          {avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
-          )}
-          <h1>{p.handle}</h1>
-          <ul className="pf-chips">
-            {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
-            <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
-            {!p.is_public && <li className="pf-chip">Private</li>}
-          </ul>
-          {p.bio && <p className="pf-bio">{p.bio}</p>}
-          <span className="pf-actions">
-            {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
-            <button className="btn btn-glass btn-sm" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
-          </span>
-        </div>
-      </section>
+          <div className="pf-who">
+            {avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
+            )}
+            <h1>{p.handle}</h1>
+            <ul className="pf-chips">
+              {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
+              <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
+              {!p.is_public && <li className="pf-chip">Private</li>}
+            </ul>
+            {p.bio && <p className="pf-bio">{p.bio}</p>}
+            <span className="pf-actions">
+              {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
+              <button className="btn btn-glass btn-sm" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
+            </span>
+          </div>
 
-      {/* the one number everyone looks for first */}
-      <section className="pf-card pf-total">
-        <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
-        <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? signedSol(total) : '…'}</span>
-        <dl className="pf-split">
-          <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}>{signedSol(realised)}</dd></div>
-          <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? signedSol(unrealised) : '…'}</dd></div>
-          <div title="Leaderboard return on the paper SOL put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
-        </dl>
+          {/* the one number everyone looks for first */}
+          <div className="pf-total">
+            <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
+            <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? signedSol(total) : '…'}</span>
+            <dl className="pf-split">
+              <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}>{signedSol(realised)}</dd></div>
+              <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? signedSol(unrealised) : '…'}</dd></div>
+              <div title="Leaderboard return on the paper SOL put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
+            </dl>
+          </div>
+        </div>
       </section>
 
       {/* how they trade, in one row */}

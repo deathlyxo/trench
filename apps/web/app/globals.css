@@ -614,7 +614,8 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-cover-art line { stroke-width: 1; }
 .pf-cover-art .up rect { fill: rgba(47, 209, 139, 0.8); } .pf-cover-art .up line { stroke: rgba(47, 209, 139, 0.6); }
 .pf-cover-art .down rect { fill: rgba(255, 92, 108, 0.6); } .pf-cover-art .down line { stroke: rgba(255, 92, 108, 0.45); }
-.pf-id-body { position: relative; flex: 1; display: flex; flex-direction: column; padding: 0 18px 16px; min-height: 0; }
+.pf-id-body { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; padding: 0 22px 18px; min-height: 0; }
+.pf-who { display: flex; flex-direction: column; min-width: 0; }
 .pf-avatar {
   width: 76px; height: 76px; border-radius: 22px; flex: none; object-fit: cover; display: grid; place-items: center;
   margin-top: -40px; font-weight: 800; font-size: 1.9rem; color: var(--glow); background: linear-gradient(135deg, #1f2d26, #0d1210);
@@ -628,8 +629,8 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
 .pf-actions .btn { flex: 1; justify-content: center; }
 
-/* total profit */
-.pf-total { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+/* total profit, the right half of the profile card */
+.pf-total { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding-top: 14px; }
 .pf-label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem; }
 .pf-total-num { font-size: clamp(2.2rem, 3.4vw, 3.2rem); font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
 .pf-total-num.up { text-shadow: 0 0 34px rgba(72, 255, 155, 0.35); }
@@ -719,10 +720,9 @@ body:has(.scene.entering) .lnav { opacity: 0; }
     height: calc(100dvh - 80px); min-height: 640px; padding-top: 12px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: 'id total strip strip' 'chart chart top coins' 'act book book book';
+    grid-template-areas: 'id id strip strip' 'chart chart top coins' 'act book book book';
   }
   .pf-id { grid-area: id; }
-  .pf-total { grid-area: total; }
   .pf-strip { grid-area: strip; }
   .pf-chart-card { grid-area: chart; }
   .pf-top { grid-area: top; }
@@ -738,7 +738,7 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 }
 /* narrower desktops: top trades gets two columns; most traded moves down beside holdings */
 @media (min-width: 1101px) and (max-width: 1500px) {
-  .pf { grid-template-areas: 'id total strip strip' 'chart chart top top' 'act coins book book'; }
+  .pf { grid-template-areas: 'id id strip strip' 'chart chart top top' 'act coins book book'; }
 }
 /* laptop-height screens: a little tighter everywhere */
 @media (min-width: 1101px) and (max-height: 980px) {
@@ -759,10 +759,12 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 }
 @media (max-width: 1100px) {
   .pf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pf-strip, .pf-chart-card, .pf-book { grid-column: 1 / -1; }
+  .pf-id, .pf-strip, .pf-chart-card, .pf-book { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .pf { grid-template-columns: minmax(0, 1fr); }
+  .pf-id-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .pf-total { margin-top: 14px; border-top: 1px solid var(--line); }
   .pf-strip { grid-template-columns: 1fr 1fr; }
   .pf-cell:nth-child(n) { border-left: 0; border-top: 1px solid var(--line); }
   .pf-cell:nth-child(-n + 2) { border-top: 0; }
