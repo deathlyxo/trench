@@ -5,8 +5,8 @@ export const metadata: Metadata = { title: 'Account' };
 
 export default function Page() {
   return (
-    <div className="wrap">
+    <>
       <Account />
-    </div>
+    </>
   );
 }

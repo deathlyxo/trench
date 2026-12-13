@@ -1,30 +1,25 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { PLATFORM_FEE_BPS, swapOut } from '../../../supabase/functions/_shared/fill.ts';
-import { marketFromDexScreener, type Market } from '../../../supabase/functions/_shared/market.ts';
+import { marketFromDexScreener } from '../../../supabase/functions/_shared/market.ts';
 import { age, pct, qty, tone, usd } from '../lib/format';
+import { coinsFromPairs, latestMints, pairsFor, type Coin } from '../lib/market';
+import CoinIcon from './CoinIcon';
 
 const PAPER_SOL = 0.5;
-type Row = Market & { mint: string };
+type Row = Coin & { buys: number };
 
-/** Newly listed Solana tokens from DexScreener's free API, with what a 0.5 paper SOL buy would get right now. */
+/** Newly listed Solana tokens, with what a 0.5 paper SOL buy would get right now. */
 async function loadLaunches(): Promise<Row[]> {
-  const profiles = await fetch('https://api.dexscreener.com/token-profiles/latest/v1').then((r) => r.json());
-  const mints: string[] = (Array.isArray(profiles) ? profiles : [])
-    .filter((p: { chainId?: string }) => p.chainId === 'solana')
-    .map((p: { tokenAddress: string }) => p.tokenAddress)
-    .filter((a: unknown) => typeof a === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a))
-    .slice(0, 30);
-  if (!mints.length) return [];
-  const pairs = await fetch(`https://api.dexscreener.com/tokens/v1/solana/${mints.join(',')}`).then((r) => r.json());
-  return mints
-    .map((mint) => {
-      const m = marketFromDexScreener(pairs, mint);
-      return m && { ...m, mint };
+  const { mints, pairs } = await pairsFor(await latestMints());
+  const net = PAPER_SOL * (1 - Number(PLATFORM_FEE_BPS) / 10_000);
+  return coinsFromPairs(pairs, mints)
+    .flatMap((c) => {
+      const m = marketFromDexScreener(pairs, c.mint);
+      return m ? [{ ...c, buys: swapOut({ ...m.pool, decimals: 6 }, 'buy', net, 0) }] : [];
     })
-    .filter((m): m is Row => Boolean(m))
-    .sort((a, b) => (a.context.age_s ?? Infinity) - (b.context.age_s ?? Infinity))
-    .slice(0, 7);
+    .sort((a, b) => (a.ageS ?? Infinity) - (b.ageS ?? Infinity))
+    .slice(0, 8);
 }
 
 export default function LiveLaunches() {
@@ -45,44 +40,31 @@ export default function LiveLaunches() {
     };
   }, []);
 
-  const net = PAPER_SOL * (1 - Number(PLATFORM_FEE_BPS) / 10_000);
+  if (failed) return <p className="muted">Couldn't reach DexScreener. Retrying shortly.</p>;
+  if (rows === null) return <div className="launch-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="launch skeleton" />)}</div>;
+  if (!rows.length) return <p className="muted">No new listings with a SOL pool right now.</p>;
 
   return (
-    <section className="feed paper" aria-labelledby="feed-title">
-      <div className="feed-head">
-        <h2 id="feed-title">Just listed on Solana</h2>
-        <span className="paper-tag">PAPER</span>
-      </div>
-      <ul className="feed-list" aria-live="polite">
-        <li className="feed-row feed-cols" aria-hidden>
-          <span>Token</span>
-          <span>Market cap</span>
-          <span className="age">Age</span>
-          <span className="buys">◎{PAPER_SOL} buys</span>
-        </li>
-        {rows === null && !failed && <li className="feed-row muted">Loading live launches…</li>}
-        {failed && <li className="feed-row muted">Couldn't reach DexScreener. Retrying shortly.</li>}
-        {rows?.length === 0 && <li className="feed-row muted">No new listings with a SOL pool right now.</li>}
-        {rows?.map((r) => (
-          <li className="feed-row" key={r.mint}>
-            <a href={`https://dexscreener.com/solana/${r.mint}`} target="_blank" rel="noopener noreferrer">
-              <span className="sym">{r.symbol || '???'}</span>
-              <span className="name">{r.name}</span>
-            </a>
-            <span className="num">
-              {usd(r.context.mcap_usd)}{' '}
-              <span className={tone(r.context.chg_h1_pct)} title="Change in the last hour">
-                {pct(r.context.chg_h1_pct, 0)}
-              </span>
+    <ul className="launch-grid" aria-live="polite">
+      {rows.map((r) => (
+        <li key={r.mint}>
+          <a className="launch" href={`https://gmgn.ai/sol/token/${r.mint}`} target="_blank" rel="noopener noreferrer">
+            <CoinIcon coin={r} size={48} />
+            <span className="launch-id">
+              <b>{r.symbol || '???'}</b>
+              <span>{r.name}</span>
             </span>
-            <span className="num age">{age(r.context.age_s)}</span>
-            <span className="num buys">{qty(swapOut({ ...r.pool, decimals: 6 }, 'buy', net, 0))}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="feed-foot">
-        Real prices, refreshed every 20 seconds. These are not picks: most new tokens go to zero within a day.
-      </p>
-    </section>
+            <span className="launch-age num">{age(r.ageS)}</span>
+            <span className="launch-stats">
+              <span>
+                MC <b className="num">{usd(r.mcap)}</b>
+              </span>
+              <span className={`num ${tone(r.chg.h1) ?? ''}`}>{pct(r.chg.h1, 0)} 1h</span>
+            </span>
+            <span className="launch-paper num">◎{PAPER_SOL} buys {qty(r.buys)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }

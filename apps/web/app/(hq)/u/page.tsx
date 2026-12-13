@@ -8,10 +8,10 @@ export const metadata: Metadata = { title: 'Trader profile' };
 // add a Cloudflare Pages rewrite (/u/:h → /u/?h=:h) for pretty links when we deploy.
 export default function Page() {
   return (
-    <div className="wrap">
+    <>
       <Suspense fallback={<p className="notice">Loading…</p>}>
         <Profile />
       </Suspense>
-    </div>
+    </>
   );
 }

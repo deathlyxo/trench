@@ -1,9 +1,9 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import NotConnected from '../../components/NotConnected';
-import { date, pct, qty, signedSol, tone, usd } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import NotConnected from '../../../components/NotConnected';
+import { date, pct, qty, signedSol, tone, usd } from '../../../lib/format';
+import { supabase } from '../../../lib/supabase';
 
 type Trade = {
   side: 'buy' | 'sell'; symbol: string | null; address: string; decimals: number | null;

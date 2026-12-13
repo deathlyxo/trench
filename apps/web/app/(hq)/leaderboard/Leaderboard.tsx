@@ -1,9 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import NotConnected from '../../components/NotConnected';
-import { pct, signedSol, tone } from '../../lib/format';
-import { supabase } from '../../lib/supabase';
+import NotConnected from '../../../components/NotConnected';
+import { pct, signedSol, tone } from '../../../lib/format';
+import { supabase } from '../../../lib/supabase';
 
 type Row = { rank: number; handle: string; return_pct: number; pnl_lamports: number; trades: number; wins: number; closed: number };
 

@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Leaderboard' };
 
 export default function Page() {
   return (
-    <div className="wrap">
+    <>
       <div className="page-head">
         <h1>Leaderboard</h1>
         <p>
@@ -14,6 +14,6 @@ export default function Page() {
         </p>
       </div>
       <Leaderboard />
-    </div>
+    </>
   );
 }
