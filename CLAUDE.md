@@ -1,0 +1,77 @@
+# Trench
+
+Memecoin paper-trading academy. A browser extension paper-trades on real terminals (GMGN, Pump.fun, DexScreener, later Axiom). The website (HQ) holds profiles, leaderboards, social features, the academy and the coach.
+
+- **Current plan:** `docs/08-lean-plan.md`. Decisions that still apply: `docs/00-decisions.md`. Don't re-decide what those docs settle; change the doc in a PR if a decision changes.
+- **Budget rule:** free tiers first (Supabase, Cloudflare Pages, DexScreener, Jupiter free key, Helius free). No new paid service without the owner's OK.
+
+## Multi-device, multi-chat workflow (read before every session)
+
+The owner works from more than one device (Windows PC, laptop), with several Claude chats at once, each on a different feature branch of this repo. **GitHub (`origin`) is the only shared state.** Anything not pushed doesn't exist for the other devices or chats.
+
+### Start of every session
+```
+git fetch origin
+git status                      # know which branch you're on; never start with uncommitted work from someone else
+git rebase origin/main          # bring your feature branch up to date (or: git merge origin/main)
+```
+If the rebase conflicts in files your feature doesn't own, stop and ask the owner instead of guessing.
+
+### While working
+- **One feature = one branch = one chat.** Branch from up-to-date `main`: `git switch -c feat/<area>-<short-name> origin/main` (areas: `web`, `ext`, `db`, `academy`, `docs`, `infra`).
+- **Never commit directly to `main`.** Work reaches `main` only through a pull request.
+- Commit small and often, with clear messages.
+- **Stay inside your feature's folders** (table below). If you must touch another area's files, keep that change small and separate, and mention it in the PR.
+
+### End of every session (even if unfinished)
+```
+git push -u origin <branch>     # so the other device can continue
+```
+Unfinished work is fine on a feature branch. Unpushed work is lost to the other devices.
+
+### Continuing on another device
+```
+git fetch origin
+git switch <branch>             # first time on this device: git switch -c <branch> --track origin/<branch>
+git pull --rebase
+```
+**Don't work on the same branch on two devices at once.** Push on one before you pull on the other.
+
+### After a PR merges into `main`
+Every other open branch rebases onto `origin/main` at its next session start (see above). Delete merged branches.
+
+### Force-push
+Only on your own feature branch, and only with `git push --force-with-lease`. Never on `main`.
+
+## Folder ownership (keeps parallel chats out of each other's way)
+
+| Folder | Area | Notes |
+|---|---|---|
+| `apps/web/` | `web` | HQ website (Next.js static export → Cloudflare Pages) |
+| `apps/extension/` | `ext` | Chrome MV3 side-panel extension |
+| `supabase/migrations/` | `db` | **Always create with `supabase migration new <name>`** (timestamped names, so two branches never collide). **Never edit a migration that is already on `main`**; add a new one. |
+| `supabase/functions/` | `db` | Edge Functions (`place-order`, valuation job) |
+| `packages/shared/` | shared | Types, zod schemas, fee/slippage maths. Change in small, separate PRs, because every area depends on it. |
+| `content/academy/` | `academy` | MDX lessons + missions |
+| `docs/` | `docs` | Plan and decisions |
+
+Lockfile conflicts (`pnpm-lock.yaml`): don't hand-merge. Take `main`'s version, run `pnpm install`, and commit the result.
+
+## Secrets & per-device setup
+
+- Never commit `.env*` files (except `.env.example`). Each device keeps its own `.env.local`, copied from `.env.example`. When you add a new variable, add its **name** (no value) to `.env.example` in the same PR.
+- The Supabase service-role key is used only by Edge Functions and is never put in `apps/web` or `apps/extension`.
+- Node version: `.nvmrc` (22). Package manager: pnpm.
+- Line endings are LF everywhere (`.gitattributes`). Don't change it.
+
+**New device checklist:** install Git, Node 22, pnpm and the GitHub CLI → `gh auth login` → `git clone https://github.com/deathlyxo/trench.git` → copy `.env.local` from a password manager (never by committing it) → `pnpm install` (once code exists).
+
+## Code rules that protect the ledger
+
+- Prices come from the server only. Never accept a price from the extension or the page.
+- All writes to accounts, trades, positions and progress go through Edge Functions or Postgres functions. RLS denies client writes.
+- Keep the ledger invariants in `docs/03-architecture.md` ("Integrity invariants") covered by tests.
+
+## Notes for Claude
+
+Chat memory lives on one device only. Put anything every chat needs to know in this file or in `docs/`, then commit and push it.

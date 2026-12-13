@@ -1,0 +1,35 @@
+# dependencies & builds
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# secrets: each device keeps its own copy, never committed
+.env
+.env.*
+!.env.example
+
+# tool state (per device)
+.vercel/
+.wrangler/
+supabase/.temp/
+supabase/.branches/
+.claude/settings.local.json
+.claude/worktrees/
+
+# extension packaging
+*.crx
+*.pem
+extension.zip
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
