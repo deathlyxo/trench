@@ -7,12 +7,13 @@ import { coins, MAJORS, price } from '../lib/market';
 import { useMe } from '../lib/useMe';
 
 const TITLE = ['Learn', 'the', 'trenches', '/', 'with', 'fake', 'money'];
-const ARRIVE_MS = 1450; // when the candle breaks through the clouds; matches the CSS delays on sc-lit, sc-shock, sc-wick
+const IMPACT_MS = 800; // the candle breaks the cloud surface; matches the 0.8s CSS delays on sc-lit, sc-shake, sc-heave
 
 /**
- * Layered scene: still plate and cloud layers, candle drawn in code. It opens dark, the candle rises through the
- * clouds and an electric pulse lights the scene. Hovering the candle makes it glow and crackle; clicking it
- * swells the candle to fill the screen and fades into Boot Camp (signed in) or profile setup (everyone else).
+ * Layered scene: still plate and cloud layers, candle drawn in code. It opens dark, then the candle bursts up
+ * through the clouds: the screen shakes, the clouds heave and throw off smoke, and the light flares. Hovering the
+ * candle makes it glow; clicking it launches the candle off the top and a green flash carries you into Boot Camp
+ * (signed in) or profile setup (everyone else).
  */
 export default function Hero() {
   const root = useRef<HTMLElement>(null);
@@ -57,28 +58,31 @@ export default function Hero() {
     };
   }, []);
 
-  // embers and electric arcs off the candle: a burst when it arrives, a crackle every few seconds, more on hover
+  // canvas: smoke thrown off the clouds on impact (and a slow churn at the candle's base), plus rising embers
   useEffect(() => {
     const cv = canvas.current!;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = cv.getContext('2d')!;
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 32;
-    const s = sprite.getContext('2d')!;
-    const g = s.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, 'rgba(220,255,235,1)');
-    g.addColorStop(0.25, 'rgba(72,255,155,0.8)');
-    g.addColorStop(1, 'rgba(72,255,155,0)');
-    s.fillStyle = g;
-    s.fillRect(0, 0, 32, 32);
+    const sprite = (stops: [number, string][]) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d')!;
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      for (const [o, col] of stops) g.addColorStop(o, col);
+      x.fillStyle = g;
+      x.fillRect(0, 0, 64, 64);
+      return c;
+    };
+    const spark = sprite([[0, 'rgba(220,255,235,1)'], [0.25, 'rgba(72,255,155,0.8)'], [1, 'rgba(72,255,155,0)']]);
+    const smoke = sprite([[0, 'rgba(78,92,86,0.9)'], [0.5, 'rgba(60,72,67,0.5)'], [1, 'rgba(50,60,56,0)']]);
+    const smokeLit = sprite([[0, 'rgba(110,190,148,0.8)'], [0.5, 'rgba(70,140,105,0.4)'], [1, 'rgba(50,110,80,0)']]);
 
-    type Ember = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number };
-    type Arc = { x1: number; y1: number; x2: number; y2: number; life: number; max: number };
-    let embers: Ember[] = [];
-    let arcs: Arc[] = [];
+    type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; grow: number; lit?: boolean };
+    let embers: P[] = [];
+    let puffs: P[] = [];
     let w = 0, h = 0, raf = 0, visible = true;
     const start = performance.now();
-    let last = start, nextArc = start + ARRIVE_MS + 2500, burst = false;
+    let last = start, nextChurn = start + IMPACT_MS + 1200, impact = false;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const resize = () => {
       w = cv.clientWidth;
@@ -92,39 +96,7 @@ export default function Hero() {
     const io = new IntersectionObserver(([e]) => (visible = Boolean(e?.isIntersecting)));
     io.observe(cv);
 
-    const spawnArc = (c: DOMRect, r: DOMRect, down = false) => {
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const x1 = c.left - r.left + c.width / 2 + (side * c.width) / 2;
-      const y1 = c.top - r.top + c.height * (down ? 0.75 + Math.random() * 0.2 : 0.1 + Math.random() * 0.6);
-      const reach = 40 + Math.random() * (down ? 160 : 90);
-      arcs.push({
-        x1,
-        y1,
-        x2: x1 + side * reach,
-        y2: y1 + (down ? 30 + Math.random() * 70 : (Math.random() - 0.6) * 70),
-        life: 0,
-        max: 0.12 + Math.random() * 0.16,
-      });
-    };
-    // a jagged line, re-jittered every frame so it flickers like a spark
-    const drawArc = (a: Arc) => {
-      const dx = a.x2 - a.x1, dy = a.y2 - a.y1, len = Math.hypot(dx, dy) || 1, n = 9;
-      ctx.beginPath();
-      for (let i = 0; i <= n; i++) {
-        const t = i / n;
-        const off = i === 0 || i === n ? 0 : (Math.random() - 0.5) * len * 0.35 * Math.sin(t * Math.PI);
-        const px = a.x1 + dx * t - (dy / len) * off, py = a.y1 + dy * t + (dx / len) * off;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      const k = 1 - a.life / a.max;
-      ctx.strokeStyle = `rgba(72,255,155,${0.55 * k})`;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(225,255,238,${0.9 * k})`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    };
+    const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -134,43 +106,70 @@ export default function Hero() {
       if (!candle.current) return; // refs clear before this effect's cleanup on navigation
       const c = candle.current.getBoundingClientRect();
       const r = cv.getBoundingClientRect();
-      const arrived = now - start > ARRIVE_MS;
+      const cx = c.left - r.left + c.width / 2;
+      const surface = c.bottom - r.top - c.height * 0.42; // where the candle meets the cloud tops
+      const t = now - start;
 
-      if (arrived && !burst) {
-        burst = true;
-        for (let i = 0; i < 7; i++) spawnArc(c, r, i < 4);
+      if (t > IMPACT_MS && !impact) {
+        impact = true;
+        for (let i = 0; i < 34; i++) {
+          const dir = Math.random() < 0.5 ? -1 : 1;
+          puffs.push({
+            x: cx + dir * rand(0, c.width * 0.6), y: surface + rand(-10, 30),
+            vx: dir * rand(60, 420), vy: -rand(20, 160),
+            life: 0, max: rand(1.4, 2.8), size: rand(30, 80), grow: rand(1.2, 2.6), lit: Math.random() < 0.45,
+          });
+        }
+        for (let i = 0; i < 40; i++) {
+          embers.push({
+            x: cx + rand(-1, 1) * c.width * 0.5, y: surface,
+            vx: rand(-160, 160), vy: -rand(120, 420),
+            life: 0, max: rand(1, 2.4), size: rand(1.5, 4), grow: 0,
+          });
+        }
       }
-      if (arrived && now > nextArc) {
-        spawnArc(c, r);
-        if (Math.random() < 0.4) spawnArc(c, r);
-        nextArc = now + (hot.current ? 180 + Math.random() * 380 : 2400 + Math.random() * 2600);
+      if (impact && now > nextChurn) {
+        // slow smoke curling at the base keeps the candle rooted in the clouds
+        puffs.push({
+          x: cx + rand(-1, 1) * c.width, y: surface + rand(0, 20),
+          vx: rand(-14, 14), vy: -rand(4, 14),
+          life: 0, max: rand(3.5, 5), size: rand(40, 70), grow: rand(0.6, 1.2), lit: Math.random() < 0.6,
+        });
+        nextChurn = now + rand(450, 900);
       }
-      const rate = arrived ? (hot.current ? 30 : 7) : 0; // embers per second
+      const rate = impact ? (hot.current ? 28 : 6) : 0; // embers per second
       if (Math.random() < rate * dt) {
         embers.push({
-          x: c.left - r.left + c.width / 2 + (Math.random() - 0.5) * c.width * 1.4,
-          y: c.top - r.top + c.height * (0.3 + Math.random() * 0.5),
-          vx: (Math.random() - 0.5) * 12,
-          vy: -(16 + Math.random() * 36),
-          life: 0,
-          max: 3 + Math.random() * 4,
-          size: 1.5 + Math.random() * 3.5,
+          x: cx + rand(-0.7, 0.7) * c.width, y: c.top - r.top + c.height * rand(0.15, 0.5),
+          vx: rand(-6, 6), vy: -rand(16, 52),
+          life: 0, max: rand(3, 7), size: rand(1.5, 5), grow: 0,
         });
       }
 
       ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'source-over';
+      puffs = puffs.filter((p) => (p.life += dt) < p.max);
+      for (const p of puffs) {
+        const k = p.life / p.max;
+        p.vx *= 1 - 2.2 * dt; // air drag
+        p.vy *= 1 - 1.6 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const s = p.size * (1 + p.grow * k);
+        ctx.globalAlpha = Math.min(1, k * 8) * (1 - k) ** 1.4 * 0.6;
+        ctx.drawImage(p.lit ? smokeLit : smoke, p.x - s, p.y - s, s * 2, s * 2);
+      }
       ctx.globalCompositeOperation = 'lighter';
       embers = embers.filter((p) => (p.life += dt) < p.max && p.y > -20);
       for (const p of embers) {
-        p.vx = p.vx * 0.985 + Math.sin((p.life + p.size) * 2) * 4 * dt;
+        p.vx = p.vx * (1 - 1.5 * dt) + Math.sin((p.life + p.size) * 2) * 4 * dt;
+        p.vy = p.vy * (1 - 0.8 * dt) - 6 * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         ctx.globalAlpha = Math.sin((p.life / p.max) * Math.PI) * 0.75;
-        ctx.drawImage(sprite, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+        ctx.drawImage(spark, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
       }
       ctx.globalAlpha = 1;
-      arcs = arcs.filter((a) => (a.life += dt) < a.max);
-      arcs.forEach(drawArc);
     };
     raf = requestAnimationFrame(frame);
     return () => {
@@ -184,85 +183,90 @@ export default function Hero() {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return; // let new-tab clicks through
     e.preventDefault();
     if (entering) return;
-    setEntering(true);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return router.push(dest);
-    sessionStorage.setItem(ARRIVE_KEY, '1'); // the next page fades in from dark
-    setTimeout(() => router.push(dest), 1050);
+    setEntering(true);
+    sessionStorage.setItem(ARRIVE_KEY, '1'); // the next page opens on the same green and fades it out
+    setTimeout(() => router.push(dest), 1000);
   };
   const heat = (on: boolean) => () => (hot.current = on);
 
   return (
-    <section ref={root} className={`scene${entering ? ' entering' : ''}`} aria-label="Welcome">
-      <div className="sc-layer sc-plate" aria-hidden />
-      <div className="sc-halo" aria-hidden />
+    <>
+      <section ref={root} className={`scene${entering ? ' entering' : ''}`} aria-label="Welcome">
+        <div className="sc-layer sc-plate" aria-hidden />
+        <div className="sc-halo" aria-hidden />
 
-      <div className="sc-layer sc-clouds back" aria-hidden>
-        <div className="cl">
-          <div className="cl-shade" />
-          <div className="cl-lit" />
+        <div className="sc-layer sc-clouds back" aria-hidden>
+          <div className="cl-pop">
+            <div className="cl">
+              <div className="cl-shade" />
+              <div className="cl-lit" />
+            </div>
+          </div>
         </div>
-      </div>
 
-      <Link
-        ref={candle}
-        href={dest}
-        className="candle"
-        onClick={enter}
-        onPointerEnter={heat(true)}
-        onPointerLeave={heat(false)}
-        onFocus={heat(true)}
-        onBlur={heat(false)}
-        aria-label={me?.handle ? 'Discover: enter Boot Camp' : 'Discover: create your profile'}
-      >
-        <span className="candle-rig">
-          <span className="candle-glow" aria-hidden />
-          <span className="candle-wick" aria-hidden />
-          <span className="candle-body" aria-hidden />
-          <span className="candle-label">
-            <span className="candle-arrow" aria-hidden>
-              ↑
-            </span>
-            <span>Discover</span>
-          </span>
-        </span>
-      </Link>
-
-      <canvas ref={canvas} className="sc-embers" aria-hidden />
-      <div className="sc-shock" aria-hidden />
-
-      <div className="sc-layer sc-clouds front" aria-hidden>
-        <div className="cl">
-          <div className="cl-shade" />
-          <div className="cl-lit" />
-        </div>
-      </div>
-      <div className="sc-fade" aria-hidden />
-
-      <div className="scene-copy">
-        <h1 className="poster" aria-label="Learn the trenches with fake money">
-          {TITLE.map((w, i) =>
-            w === '/' ? (
-              <br key={i} />
-            ) : (
-              <span key={i} className="word" style={{ '--i': i } as React.CSSProperties} aria-hidden>
-                {w}{' '}
+        <Link
+          ref={candle}
+          href={dest}
+          className="candle"
+          onClick={enter}
+          onPointerEnter={heat(true)}
+          onPointerLeave={heat(false)}
+          onFocus={heat(true)}
+          onBlur={heat(false)}
+          aria-label={me?.handle ? 'Discover: enter Boot Camp' : 'Discover: create your profile'}
+        >
+          <span className="candle-rig">
+            <span className="candle-glow" aria-hidden />
+            <span className="candle-wick" aria-hidden />
+            <span className="candle-body" aria-hidden />
+            <span className="candle-label">
+              <span className="candle-arrow" aria-hidden>
+                ↑
               </span>
-            ),
-          )}
-        </h1>
-      </div>
-      <p className="hero-sub">Real memecoins. Real prices. Paper SOL.</p>
+              <span>Discover</span>
+            </span>
+          </span>
+        </Link>
 
-      <div className="scene-rail">
-        <span>
-          Start with <b>10 paper SOL</b>
-        </span>
-        <span>
-          <span className="live-dot" aria-hidden /> SOL <b>{sol ? price(sol) : '…'}</b>
-        </span>
-      </div>
+        <canvas ref={canvas} className="sc-embers" aria-hidden />
 
-      <div className="sc-flash" aria-hidden />
-    </section>
+        <div className="sc-layer sc-clouds front" aria-hidden>
+          <div className="cl-pop">
+            <div className="cl">
+              <div className="cl-shade" />
+              <div className="cl-lit" />
+            </div>
+          </div>
+        </div>
+        <div className="sc-fade" aria-hidden />
+
+        <div className="scene-copy">
+          <h1 className="poster" aria-label="Learn the trenches with fake money">
+            {TITLE.map((w, i) =>
+              w === '/' ? (
+                <br key={i} />
+              ) : (
+                <span key={i} className="word" style={{ '--i': i } as React.CSSProperties} aria-hidden>
+                  {w}{' '}
+                </span>
+              ),
+            )}
+          </h1>
+        </div>
+        <p className="hero-sub">Real memecoins. Real prices. Paper SOL.</p>
+
+        <div className="scene-rail">
+          <span>
+            Start with <b>10 paper SOL</b>
+          </span>
+          <span>
+            <span className="live-dot" aria-hidden /> SOL <b>{sol ? price(sol) : '…'}</b>
+          </span>
+        </div>
+      </section>
+      {/* outside the scene's stacking context so the flash covers the nav too */}
+      <div className={`sc-burst${entering ? ' on' : ''}`} aria-hidden />
+    </>
   );
 }
