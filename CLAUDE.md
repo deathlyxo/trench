@@ -51,21 +51,28 @@ Only on your own feature branch, and only with `git push --force-with-lease`. Ne
 | `apps/web/` | `web` | HQ website (Next.js static export → Cloudflare Pages) |
 | `apps/extension/` | `ext` | Chrome MV3 side-panel extension |
 | `supabase/migrations/` | `db` | **Always create with `supabase migration new <name>`** (timestamped names, so two branches never collide). **Never edit a migration that is already on `main`**; add a new one. |
-| `supabase/functions/` | `db` | Edge Functions (`place-order`, valuation job) |
-| `packages/shared/` | shared | Types, zod schemas, fee/slippage maths. Change in small, separate PRs, because every area depends on it. |
+| `supabase/functions/` | `db` | Edge Functions (Deno): `place-order` (thin handler). Testable logic lives in `supabase/functions/_shared/` (fill maths, market parsing, order validation). |
+| `supabase/tests/` | `db` | Migration + ledger tests on PGlite (real Postgres in Node, no Docker) |
+| `packages/shared/` | shared | Code used by both the extension and the site (page URL parsers, shared types). Change in small, separate PRs, because both depend on it. |
 | `content/academy/` | `academy` | MDX lessons + missions |
 | `docs/` | `docs` | Plan and decisions |
 
-Lockfile conflicts (`pnpm-lock.yaml`): don't hand-merge. Take `main`'s version, run `pnpm install`, and commit the result.
+Lockfile conflicts (`package-lock.json`): don't hand-merge. Take `main`'s version, run `npm install`, and commit the result.
 
 ## Secrets & per-device setup
 
 - Never commit `.env*` files (except `.env.example`). Each device keeps its own `.env.local`, copied from `.env.example`. When you add a new variable, add its **name** (no value) to `.env.example` in the same PR.
 - The Supabase service-role key is used only by Edge Functions and is never put in `apps/web` or `apps/extension`.
-- Node version: `.nvmrc` (22). Package manager: pnpm.
+- Node version: `.nvmrc` (24). Package manager: **npm** (ships with Node, so there is nothing extra to install per device).
 - Line endings are LF everywhere (`.gitattributes`). Don't change it.
 
-**New device checklist:** install Git, Node 22, pnpm and the GitHub CLI → `gh auth login` → `git clone https://github.com/deathlyxo/trench.git` → copy `.env.local` from a password manager (never by committing it) → `pnpm install` (once code exists).
+**New device checklist:** install Git, Node 24 and the GitHub CLI → `gh auth login` → `git clone https://github.com/deathlyxo/trench.git` → copy `.env.local` from a password manager (never by committing it) → `npm install` → `npm test`.
+
+## Commands
+
+- `npm test`: every test, including migrations on a real (in-process) Postgres. Run it before every commit.
+- `npm run typecheck`: TypeScript check (Deno-only files like `supabase/functions/*/index.ts` are excluded).
+- Supabase CLI (needed for deploys and `supabase migration new`): `npx supabase <command>`, nothing to install globally.
 
 ## Code rules that protect the ledger
 
