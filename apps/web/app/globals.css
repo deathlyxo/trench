@@ -252,10 +252,11 @@ p { margin: 0; }
   transform: translateX(-50%); text-decoration: none; cursor: pointer; z-index: 1; -webkit-tap-highlight-color: transparent;
 }
 .candle-rig { position: absolute; inset: 0; transform-origin: 50% 100%; animation: sc-rise 1.3s 0.45s both; }
+/* the candle grows from its base inside the clouds, like a candle printing on a chart; it never moves */
 @keyframes sc-rise {
-  0% { transform: translateY(90vh) scaleY(1.3); animation-timing-function: cubic-bezier(0.35, 0, 0.6, 1); }
-  42% { transform: translateY(-9%) scaleY(1.06); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
-  68% { transform: translateY(2%) scaleY(0.98); }
+  0% { transform: scaleY(0); animation-timing-function: cubic-bezier(0.35, 0, 0.6, 1); }
+  42% { transform: scaleY(1.07); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  68% { transform: scaleY(0.98); }
   100% { transform: none; }
 }
 /* soft light behind the body; a separate layer so the body can fade without clipping it */
@@ -299,9 +300,9 @@ p { margin: 0; }
 
 .sc-embers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
-/* entering: the whole candle launches off the top, then a green flash opens from where it left and fills the screen */
-.scene.entering .candle-rig { animation: sc-launch 0.62s cubic-bezier(0.55, 0, 0.9, 0.4) forwards; }
-@keyframes sc-launch { 0% { transform: none; } 18% { transform: translateY(4%) scaleY(0.95); } 100% { transform: translateY(-160vh) scaleY(1.6); } }
+/* entering: the candle keeps growing until its top runs off the screen, then a green flash opens from there */
+.scene.entering .candle-rig { animation: sc-grow 0.62s cubic-bezier(0.55, 0, 0.9, 0.4) forwards; }
+@keyframes sc-grow { 0% { transform: none; } 18% { transform: scaleY(0.96); } 100% { transform: scaleY(3.4); } }
 .scene.entering .candle-body, .scene.entering .candle-glow { filter: brightness(1.5); transition: filter 0.3s; }
 .scene.entering .candle-label, .scene.entering .scene-copy, .scene.entering .hero-sub, .scene.entering .scene-rail { opacity: 0; transition: opacity 0.3s; }
 .sc-burst {
