@@ -173,23 +173,18 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
         <Cell label="Holds for" hint="Average time from buying a coin to selling all of it" value={style?.avg_hold_seconds != null ? age(style.avg_hold_seconds) : '–'} sub="Average, sold coins" />
       </dl>
 
-      <div className="pf-row">
-        <section className="pf-card pf-chart-card">
-          <PnlChart series={p.pnl_series} joined={p.joined_at} />
-        </section>
-        <section className="pf-card pf-top">
-          <TopTrades best={p.best} worst={p.worst} />
-        </section>
-      </div>
-
-      <div className="pf-row">
-        <section className="pf-card pf-book">
-          <Book holdings={p.holdings} values={values} trades={p.trades} />
-        </section>
-        <section className="pf-card pf-activity">
-          <Activity days={p.activity} mostTraded={style?.most_traded ?? null} />
-        </section>
-      </div>
+      <section className="pf-card pf-chart-card">
+        <PnlChart series={p.pnl_series} joined={p.joined_at} />
+      </section>
+      <section className="pf-card pf-top">
+        <TopTrades best={p.best} worst={p.worst} />
+      </section>
+      <section className="pf-card pf-book">
+        <Book holdings={p.holdings} values={values} trades={p.trades} />
+      </section>
+      <section className="pf-card pf-activity">
+        <Activity days={p.activity} mostTraded={style?.most_traded ?? null} />
+      </section>
     </div>
   );
 }
@@ -417,9 +412,9 @@ function Book({ holdings, values, trades }: { holdings: Holding[]; values: Recor
   );
 }
 
-/** 18 weeks of days (UTC), Monday at the top; brighter means more trades that day. */
+/** 26 weeks of days (UTC), Monday at the top; brighter means more trades that day. */
 function Activity({ days, mostTraded }: { days: ProfileData['activity']; mostTraded: Style['most_traded'] }) {
-  const WEEKS = 18;
+  const WEEKS = 26;
   const counts = new Map(days.map((d) => [d.d, d.n]));
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
@@ -449,7 +444,7 @@ function Activity({ days, mostTraded }: { days: ProfileData['activity']; mostTra
       <dl className="pf-facts">
         <div><dt>Days traded</dt><dd className="num">{active}</dd></div>
         <div><dt>Longest streak</dt><dd className="num">{streak} {streak === 1 ? 'day' : 'days'}</dd></div>
-        <div className="wide">
+        <div>
           <dt>Most traded</dt>
           <dd>
             {mostTraded ? <a href={coinUrl(mostTraded.address)} target="_blank" rel="noopener noreferrer">{name(mostTraded)}</a> : '–'}
