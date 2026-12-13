@@ -8,7 +8,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node", "chrome"]
   },
-  "include": ["packages/*/src/**/*.ts", "supabase/functions/_shared/**/*.ts", "supabase/tests/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts", "apps/extension/src/**/*.ts", "supabase/functions/_shared/**/*.ts", "supabase/tests/**/*.ts"]
 }

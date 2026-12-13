@@ -1,0 +1,33 @@
+// Builds the unpacked extension into dist/. Load it at chrome://extensions → Developer mode → Load unpacked → dist.
+import { context, build } from 'esbuild';
+import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+
+const watch = process.argv.includes('--watch');
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+  console.warn('! SUPABASE_URL / SUPABASE_ANON_KEY not set (.env.local): the panel will show prices but cannot sign in or trade.');
+}
+
+rmSync('dist', { recursive: true, force: true });
+mkdirSync('dist');
+for (const [from, to] of [['manifest.json', 'manifest.json'], ['src/panel.html', 'panel.html'], ['src/panel.css', 'panel.css']]) {
+  copyFileSync(from, `dist/${to}`);
+}
+
+const options = {
+  entryPoints: ['src/panel.ts', 'src/background.ts'],
+  bundle: true,
+  outdir: 'dist',
+  format: 'esm',
+  target: 'chrome116',
+  minify: !watch,
+  sourcemap: watch,
+  logLevel: 'info',
+  define: {
+    // public values (the anon key is meant to ship to clients); the service-role key must never be here
+    __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL ?? ''),
+    __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ''),
+  },
+};
+
+if (watch) await (await context(options)).watch();
+else await build(options);

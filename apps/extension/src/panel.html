@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trench paper trading</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <header class="bar">
+    <span class="badge-paper" title="Simulated trading with fake money">PAPER</span>
+    <span id="acct-kind" class="badge-kind" hidden>PRACTICE</span>
+    <span id="balance" class="balance" aria-label="Paper balance"></span>
+  </header>
+
+  <main>
+    <section id="no-token" class="card muted">
+      <p id="no-token-text">Open a token on <b>GMGN</b>, <b>Pump.fun</b> or <b>DexScreener</b> to paper trade it here.</p>
+    </section>
+
+    <section id="token" class="card" hidden>
+      <div class="token-head">
+        <strong id="t-symbol" class="symbol"></strong>
+        <span id="t-name" class="name"></span>
+        <button id="copy-ca" class="link" type="button" title="Copy contract address">Copy CA</button>
+      </div>
+      <dl class="stats">
+        <div><dt>Price</dt><dd id="t-price"></dd></div>
+        <div><dt>MC</dt><dd id="t-mcap"></dd></div>
+        <div><dt>Liq</dt><dd id="t-liq"></dd></div>
+        <div><dt>Age</dt><dd id="t-age"></dd></div>
+        <div><dt>5m</dt><dd id="t-m5"></dd></div>
+        <div><dt>1h</dt><dd id="t-h1"></dd></div>
+      </dl>
+      <ul id="safety" class="safety"></ul>
+      <p id="t-source" class="source"></p>
+    </section>
+
+    <section id="position" class="card" hidden>
+      <h2>Your position</h2>
+      <dl class="stats">
+        <div><dt>Holding</dt><dd id="p-qty"></dd></div>
+        <div><dt>Cost</dt><dd id="p-cost"></dd></div>
+        <div><dt title="Quantity × current price">Mark value</dt><dd id="p-mark"></dd></div>
+        <div><dt title="What selling everything would actually return now">Exit value</dt><dd id="p-exit"></dd></div>
+        <div><dt>Unrealised</dt><dd id="p-pnl"></dd></div>
+        <div><dt>Realised</dt><dd id="p-real"></dd></div>
+      </dl>
+    </section>
+
+    <section id="trade" class="card" hidden>
+      <div class="tabs" role="group" aria-label="Order side">
+        <button id="tab-buy" type="button" aria-pressed="true">Buy</button>
+        <button id="tab-sell" type="button" aria-pressed="false">Sell</button>
+      </div>
+
+      <div id="buy-inputs" class="presets">
+        <button type="button" data-sol="0.1">◎ 0.1</button>
+        <button type="button" data-sol="0.5">◎ 0.5</button>
+        <button type="button" data-sol="1">◎ 1</button>
+        <label class="custom"><span class="sr">Custom SOL amount</span>
+          <input id="buy-amount" inputmode="decimal" value="0.1" autocomplete="off" />
+        </label>
+      </div>
+      <div id="sell-inputs" class="presets" hidden>
+        <button type="button" data-pct="25">25%</button>
+        <button type="button" data-pct="50">50%</button>
+        <button type="button" data-pct="100">100%</button>
+      </div>
+
+      <div class="settings">
+        <label>Slippage
+          <select id="slippage">
+            <option value="500">5%</option><option value="1000">10%</option>
+            <option value="1500" selected>15%</option><option value="2500">25%</option><option value="5000">50%</option>
+          </select>
+        </label>
+        <label>Speed
+          <select id="speed">
+            <option value="normal">Normal · 0.0001</option>
+            <option value="fast">Fast · 0.001</option>
+            <option value="turbo">Turbo · 0.005</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="preview" class="preview" aria-live="polite"></div>
+      <ul id="tips" class="tips"></ul>
+      <button id="submit" class="submit" type="button">Buy · PRACTICE</button>
+      <p id="result" class="result" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="open-account" class="card" hidden>
+      <p>Start with <b>10 paper SOL</b>. It's fake money, so no deposit and no wallet.</p>
+      <button id="open-account-btn" class="submit" type="button">Open practice account</button>
+    </section>
+
+    <section id="auth" class="card" hidden>
+      <form id="auth-email">
+        <p>Sign in to paper trade and track your P&amp;L.</p>
+        <label>Email <input id="email" type="email" autocomplete="email" required /></label>
+        <button class="submit" type="submit">Send code</button>
+      </form>
+      <form id="auth-code" hidden>
+        <p>Enter the code we emailed you.</p>
+        <label>Code <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required /></label>
+        <button class="submit" type="submit">Sign in</button>
+        <button id="auth-back" class="link" type="button">Use another email</button>
+      </form>
+      <p id="auth-msg" class="result" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Simulated trades with fake money and real prices. Results don't predict real trading. You never need to deposit anywhere to use Trench.
+    <button id="sign-out" class="link" type="button" hidden>Sign out</button>
+  </footer>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

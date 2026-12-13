@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "extension-panel",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview", "-w", "@trench/extension"],
+      "port": 5179
+    }
+  ]
+}

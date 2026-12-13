@@ -30,6 +30,18 @@ describe('marketFromDexScreener', () => {
     expect(m?.context).toMatchObject({ mcap_usd: 70000, liq_usd: 20000, age_s: 60, chg_h1_pct: 140, buys_m5: 40 });
   });
 
+  it('derives pump.fun bonding-curve reserves from price (DexScreener sends no liquidity there)', () => {
+    // live shape seen 2026-12-13: dexId pumpfun, no liquidity field
+    const curve = pair({ dexId: 'pumpfun', liquidity: undefined, priceNative: '0.00000003181', priceUsd: '0.000001825' });
+    const m = marketFromDexScreener([curve], MINT)!;
+    expect(m.pool.solReserve).toBeCloseTo(32, 1); // 30 virtual + ~2 real SOL
+    expect(m.pool.solReserve * m.pool.tokenReserve).toBeCloseTo(30 * 1_073_000_000, -3);
+    expect(m.pool.solReserve / m.pool.tokenReserve).toBeCloseTo(0.00000003181, 12);
+    expect(m.context.liq_usd).toBeCloseTo(2 * 2.0 * (0.000001825 / 0.00000003181), -1);
+    // other launchpads without liquidity are still skipped until we model their curves
+    expect(marketFromDexScreener([pair({ dexId: 'meteoradbc', liquidity: undefined, priceNative: '1e-8' })], MINT)).toBeNull();
+  });
+
   it('ignores other tokens, non-SOL quotes, empty pools and garbage', () => {
     expect(marketFromDexScreener([pair({ baseToken: { address: WSOL } })], MINT)).toBeNull();
     expect(marketFromDexScreener([pair({ quoteToken: { address: 'USDC' } })], MINT)).toBeNull();

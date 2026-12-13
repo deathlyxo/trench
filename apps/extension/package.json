@@ -1,0 +1,17 @@
+{
+  "name": "@trench/extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --env-file-if-exists=../../.env.local build.mjs",
+    "watch": "node --env-file-if-exists=../../.env.local build.mjs --watch",
+    "preview": "node dev/serve.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}
