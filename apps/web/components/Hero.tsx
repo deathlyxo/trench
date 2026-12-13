@@ -20,11 +20,15 @@ export default function Hero() {
   const candle = useRef<HTMLAnchorElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const hot = useRef(false);
+  const leaving = useRef(false);
   const router = useRouter();
   const me = useMe();
   const [sol, setSol] = useState<number | null>(null);
   const [entering, setEntering] = useState(false);
   const dest = me?.handle ? '/academy/' : '/account/';
+
+  // load the next page ahead of time so the flash never waits on it
+  useEffect(() => router.prefetch(dest), [router, dest]);
 
   useEffect(() => {
     coins([MAJORS[0]!]).then((r) => setSol(r[0]?.priceUsd ?? null)).catch(() => {});
@@ -103,7 +107,7 @@ export default function Hero() {
       if (!visible || document.hidden) return (last = now);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (!candle.current) return; // refs clear before this effect's cleanup on navigation
+      if (!candle.current || leaving.current) return; // refs clear before cleanup; once leaving, the canvas rests
       const c = candle.current.getBoundingClientRect();
       const r = cv.getBoundingClientRect();
       const cx = c.left - r.left + c.width / 2;
@@ -184,9 +188,10 @@ export default function Hero() {
     e.preventDefault();
     if (entering) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return router.push(dest);
+    leaving.current = true;
     setEntering(true);
     sessionStorage.setItem(ARRIVE_KEY, '1'); // the next page opens on the same green and fades it out
-    setTimeout(() => router.push(dest), 1000);
+    setTimeout(() => router.push(dest), 860); // the flash is full at 0.72s and the bloom done at 0.83s
   };
   const heat = (on: boolean) => () => (hot.current = on);
 
@@ -201,6 +206,7 @@ export default function Hero() {
             <div className="cl">
               <div className="cl-shade" />
               <div className="cl-lit" />
+              <div className="cl-flash" />
             </div>
           </div>
         </div>
@@ -218,8 +224,10 @@ export default function Hero() {
         >
           <span className="candle-rig">
             <span className="candle-glow" aria-hidden />
+            <span className="candle-aura" aria-hidden />
             <span className="candle-wick" aria-hidden />
             <span className="candle-body" aria-hidden />
+            <span className="candle-flare" aria-hidden />
             <span className="candle-label">
               <span className="candle-arrow" aria-hidden>
                 ↑
@@ -236,6 +244,7 @@ export default function Hero() {
             <div className="cl">
               <div className="cl-shade" />
               <div className="cl-lit" />
+              <div className="cl-flash" />
             </div>
           </div>
         </div>
