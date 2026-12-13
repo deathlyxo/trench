@@ -12,7 +12,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && npm run typecheck -w @trench/web"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

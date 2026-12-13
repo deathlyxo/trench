@@ -1,0 +1,8 @@
+[
+  { "slug": "what-is-a-memecoin", "title": "What you're actually buying", "minutes": 4, "summary": "A memecoin is a token with no cash flows, just attention. Here's how one is born on a launchpad and why most die within a day." },
+  { "slug": "reading-a-token", "title": "Reading a token", "minutes": 6, "summary": "Market cap, liquidity, age and order flow: the four numbers to check before every trade, and what each one warns you about." },
+  { "slug": "scams-and-rugs", "title": "Scams and rugs", "minutes": 5, "summary": "Honeypots, freeze authority, bundled supply and dev dumps. How each scam works and the checks that catch it." },
+  { "slug": "risk-and-sizing", "title": "Risk and sizing", "minutes": 5, "summary": "Why the size of a trade matters more than the coin you pick, and a simple rule for how much to put in." },
+  { "slug": "entries-and-exits", "title": "Entries and exits", "minutes": 6, "summary": "Buying after the pump, never selling, selling too early: the timing mistakes that empty accounts, and a plan that avoids them." },
+  { "slug": "your-first-paper-trade", "title": "Your first paper trade", "minutes": 5, "summary": "Install the panel, open a token, check it, size it and place a paper trade. Then watch it land on your HQ portfolio." }
+]

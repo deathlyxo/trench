@@ -29,20 +29,20 @@ export function preTradeTips({ side, context: c, impactBps, tradeSol, balanceSol
     tips.push({ level: 'warn', text: 'Liquidity under $10k: getting out can cost far more than getting in.', lesson: 'Reading a token: liquidity' });
   }
   if (c.age_s != null && c.age_s < 300) {
-    tips.push({ level: 'info', text: 'Under 5 minutes old. Most launches this young die fast: check holders and the dev wallet first.', lesson: 'Scams & rugs' });
+    tips.push({ level: 'info', text: 'Under 5 minutes old. Most launches this young die fast: check holders and the dev wallet first.', lesson: 'Scams and rugs' });
   }
   if (c.chg_h1_pct != null && c.chg_h1_pct >= 100) {
     tips.push({
       level: 'warn',
       text: `Already up ${pct(c.chg_h1_pct)} in the last hour. Buying after a big pump is the most common FOMO mistake.`,
-      lesson: 'Entries & exits',
+      lesson: 'Entries and exits',
     });
   }
   if (balanceSol && tradeSol > balanceSol * 0.2) {
     tips.push({
       level: 'warn',
       text: `That's ${pct((tradeSol / balanceSol) * 100)} of your balance on one coin. Many traders risk 1–5% per trade.`,
-      lesson: 'Risk & sizing',
+      lesson: 'Risk and sizing',
     });
   }
   if (c.buys_m5 != null && c.sells_m5 != null && c.sells_m5 > Math.max(10, c.buys_m5 * 2)) {

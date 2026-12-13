@@ -1,0 +1,53 @@
+# Scams and rugs
+
+Plenty of memecoins fail honestly: people just lose interest. Others are built to take your money. Here are the common scams, how each one works, and the check that catches it.
+
+## The dev dump
+
+The creator buys a large share of supply at launch, often spread across many wallets bought in the same block (a "bundle") so it doesn't look like one holder. Hype brings buyers in, and the creator sells everything into them. The chart shows one big red candle and never recovers.
+
+**Check:** look at the top holders and the creator's wallet on GMGN or DexScreener. Many fresh wallets that bought in the first seconds, or a creator holding more than a few percent, means someone can dump on you.
+
+## The liquidity rug
+
+On tokens launched outside the big launchpads, the creator supplies the pool's liquidity themselves and can withdraw it. When they do, the pool is empty and your tokens can't be sold for anything.
+
+**Check:** whether the liquidity is locked or burned. On Pump.fun the creator never controls the pool (the launchpad program does), so this rug isn't possible there: the risk is the dev dump above. Tokens from other launchers need checking.
+
+## The honeypot
+
+You can buy, but you can't sell. On Solana this usually comes from one of three settings on the token itself:
+
+- **Freeze authority**: the creator can freeze your token account, so your tokens can't move.
+- **Transfer hook**: a program that runs on every transfer and can block sells.
+- **Permanent delegate**: the creator can move tokens out of any wallet, including yours.
+
+**Check:** the safety line in the Trench panel shows whether mint and freeze authority are revoked. Pump.fun tokens launch with both revoked. Trench treats a token as a honeypot if its creator can block sells: in Ranked mode you can't buy it, and in practice mode your sell fails like it would on chain, so you see what it feels like.
+
+## Mint authority
+
+If mint authority isn't revoked, the creator can print more tokens whenever they like and sell them, diluting everyone else.
+
+**Check:** the panel's safety line. "Mint revoked" is what you want.
+
+## Copycats and fake hype
+
+When a token takes off, dozens of copies launch with the same name and ticker within minutes. Bought the "real" one from a link in a reply? Check the contract address against the original source.
+
+Fake volume (one wallet trading with itself) and paid promotions are just as common. A big account posting a coin doesn't mean they're buying, and if they are, they may have bought well before posting.
+
+## The five-second checklist
+
+Before every buy:
+
+1. Mint and freeze authority revoked?
+2. Top 10 holders under about 30% of supply, not counting the pool?
+3. Creator not holding a large bag?
+4. Contract address from a source you trust?
+5. Liquidity big enough for your order?
+
+If any answer is no, walk away. There's always another coin.
+
+<Mission>
+Find a token where one of the five checks fails, and explain to yourself (or a friend) which check failed and what could happen if you bought it. Don't buy it.
+</Mission>

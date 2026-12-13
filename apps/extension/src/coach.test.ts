@@ -13,9 +13,9 @@ describe('preTradeTips', () => {
   it('flags each risky pattern', () => {
     expect(lessons({ ...base, impactBps: 800 })).toEqual(['Reading a token: liquidity']);
     expect(lessons({ ...base, context: { ...calm, liq_usd: 4_000 } })).toEqual(['Reading a token: liquidity']);
-    expect(lessons({ ...base, context: { ...calm, age_s: 90 } })).toEqual(['Scams & rugs']);
-    expect(lessons({ ...base, context: { ...calm, chg_h1_pct: 340 } })).toEqual(['Entries & exits']);
-    expect(lessons({ ...base, tradeSol: 4 })).toEqual(['Risk & sizing']);
+    expect(lessons({ ...base, context: { ...calm, age_s: 90 } })).toEqual(['Scams and rugs']);
+    expect(lessons({ ...base, context: { ...calm, chg_h1_pct: 340 } })).toEqual(['Entries and exits']);
+    expect(lessons({ ...base, tradeSol: 4 })).toEqual(['Risk and sizing']);
     expect(lessons({ ...base, context: { ...calm, buys_m5: 5, sells_m5: 30 } })).toEqual(['Reading a token: order flow']);
   });
 

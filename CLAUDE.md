@@ -71,7 +71,9 @@ Lockfile conflicts (`package-lock.json`): don't hand-merge. Take `main`'s versio
 ## Commands
 
 - `npm test`: every test, including migrations on a real (in-process) Postgres. Run it before every commit.
-- `npm run typecheck`: TypeScript check (Deno-only files like `supabase/functions/*/index.ts` are excluded).
+- `npm run typecheck`: TypeScript check for everything, the site included (Deno-only files like `supabase/functions/*/index.ts` are excluded).
+- HQ site: `npm run dev -w @trench/web` (http://localhost:3000), `npm run build -w @trench/web` (static files in `apps/web/out`, for Cloudflare Pages).
+- Extension: `npm run build -w @trench/extension`, then load `apps/extension/dist` unpacked. See `apps/extension/README.md`.
 - Supabase CLI (needed for deploys and `supabase migration new`): `npx supabase <command>`, nothing to install globally.
 
 ## Code rules that protect the ledger

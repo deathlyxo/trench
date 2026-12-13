@@ -1,0 +1,77 @@
+import type { PGlite } from '@electric-sql/pglite';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { as, createDb, newUser } from './db.ts';
+
+const SOL = 1_000_000_000n;
+const MINT = 'Ae8z3LVmbTaWJsj3fH9vfGv4wiDrPsoWuQGGGCVGpump';
+let db: PGlite;
+let seq = 0;
+
+/** A user with a profile and a practice account that round-trips one token for `pnl` lamports. */
+async function trader(handle: string, pnl: bigint | null, isPublic = true) {
+  const user = await newUser(db);
+  await as(db, { user }, `insert into profiles (user_id, handle, is_public) values ($1, $2, $3)`, [user, handle, isPublic]);
+  const [acct] = await as<{ id: string }>(db, { user }, `select id from open_practice_account()`);
+  if (pnl === null) return user;
+  const trade = async (side: string, amount: bigint, qty: bigint, cash: bigint) => {
+    const [t] = await as<{ id: string }>(db, 'service', `select id from claim_order($1, $2, $3, $4, 'solana', $5, $6)`, [
+      user, acct!.id, `order-key-${++seq}`, side, MINT, amount.toString(),
+    ]);
+    await as(db, 'service', `select settle_order($1, 'filled', $2, $3, 0, 0, '{"context":{"mcap_usd":50000}}')`, [
+      t!.id, qty.toString(), cash.toString(),
+    ]);
+  };
+  await trade('buy', SOL, 1000n, -SOL);
+  await trade('sell', 1000n, -1000n, SOL + pnl);
+  return user;
+}
+
+beforeAll(async () => {
+  db = await createDb();
+  await trader('winner', 2n * SOL); // +20%
+  await trader('loser', -SOL / 2n); // −5%
+  await trader('hidden', 5n * SOL, false); // would be first, but private
+  await trader('lurker', null); // no trades: not ranked
+});
+
+describe('leaderboard', () => {
+  it('ranks public traders by return, without user ids', async () => {
+    const rows = await as<Record<string, unknown>>(db, 'anon', `select * from leaderboard(10)`);
+    expect(rows.map((r) => [Number(r.rank), r.handle, String(r.return_pct)])).toEqual([
+      [1, 'winner', '20.00'],
+      [2, 'loser', '-5.00'],
+    ]);
+    expect([rows[0]!.trades, rows[0]!.wins, rows[0]!.closed].map(Number)).toEqual([2, 1, 1]);
+    expect(Object.keys(rows[0]!)).not.toContain('user_id');
+  });
+
+  it('keeps the unfiltered board private', async () => {
+    await expect(as(db, 'anon', `select * from practice_board()`)).rejects.toThrow(/permission denied/);
+    const user = await newUser(db);
+    await expect(as(db, { user }, `select * from practice_board()`)).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('public_profile', () => {
+  it('shows stats and filled trades for a public handle, any case', async () => {
+    const [{ p }] = await as<{ p: Record<string, any> }>(db, 'anon', `select public_profile('WINNER') p`);
+    expect(p.handle).toBe('winner');
+    expect(p.stats).toMatchObject({ rank: 1, return_pct: 20 });
+    expect(p.stats).not.toHaveProperty('user_id');
+    expect(p.trades.map((t: { side: string }) => t.side)).toEqual(['sell', 'buy']);
+    expect(p.trades[0]).toMatchObject({ address: MINT, cash_lamports: String(3n * SOL), mcap_usd: 50000 });
+  });
+
+  it('hides private profiles from others but not from their owner', async () => {
+    const [{ p }] = await as<{ p: unknown }>(db, 'anon', `select public_profile('hidden') p`);
+    expect(p).toBeNull();
+    const [{ owner }] = await as<{ owner: string }>(db, 'service', `select user_id owner from profiles where handle = 'hidden'`);
+    const [{ p: own }] = await as<{ p: Record<string, unknown> }>(db, { user: owner }, `select public_profile('hidden') p`);
+    expect(own).toMatchObject({ handle: 'hidden', is_public: false, stats: null });
+  });
+
+  it('returns null for unknown handles', async () => {
+    const [{ p }] = await as<{ p: unknown }>(db, 'anon', `select public_profile('nobody_here') p`);
+    expect(p).toBeNull();
+  });
+});
