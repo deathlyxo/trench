@@ -24,6 +24,7 @@ If the rebase conflicts in files your feature doesn't own, stop and ask the owne
 - **Stay inside your feature's folders** (table below). If you must touch another area's files, keep that change small and separate, and mention it in the PR.
 
 ### End of every session (even if unfinished)
+Commit your work. **The owner pushes manually. Don't push, open PRs or merge unless the owner asks.** End the session by reminding them what to push:
 ```
 git push -u origin <branch>     # so the other device can continue
 ```
@@ -74,4 +75,4 @@ Lockfile conflicts (`pnpm-lock.yaml`): don't hand-merge. Take `main`'s version, 
 
 ## Notes for Claude
 
-Chat memory lives on one device only. Put anything every chat needs to know in this file or in `docs/`, then commit and push it.
+Chat memory lives on one device only. Put anything every chat needs to know in this file or in `docs/`, then commit it. The owner pushes it.
