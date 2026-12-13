@@ -125,11 +125,11 @@ export default function Hero() {
       x.fillRect(0, 0, 64, 64);
       return c;
     };
-    const spark = sprite([[0, 'rgba(220,255,235,1)'], [0.25, 'rgba(72,255,155,0.8)'], [1, 'rgba(72,255,155,0)']]);
+    const spark = sprite([[0, 'rgba(200,255,225,0.9)'], [0.2, 'rgba(110,255,175,0.45)'], [0.55, 'rgba(72,255,155,0.12)'], [1, 'rgba(72,255,155,0)']]);
     const smoke = sprite([[0, 'rgba(78,92,86,0.9)'], [0.5, 'rgba(60,72,67,0.5)'], [1, 'rgba(50,60,56,0)']]);
     const smokeLit = sprite([[0, 'rgba(110,190,148,0.8)'], [0.5, 'rgba(70,140,105,0.4)'], [1, 'rgba(50,110,80,0)']]);
 
-    type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; grow: number; lit?: boolean };
+    type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; grow: number; lit?: boolean; ph?: number };
     let embers: P[] = [];
     let puffs: P[] = [];
     let w = 0, h = 0, raf = 0, visible = true;
@@ -172,11 +172,11 @@ export default function Hero() {
             life: 0, max: rand(1.4, 2.8), size: rand(30, 80), grow: rand(1.2, 2.6), lit: Math.random() < 0.45,
           });
         }
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 24; i++) {
           embers.push({
             x: cx + rand(-1, 1) * c.width * 0.5, y: surface,
-            vx: rand(-160, 160), vy: -rand(120, 420),
-            life: 0, max: rand(1, 2.4), size: rand(1.5, 4), grow: 0,
+            vx: rand(-120, 120), vy: -rand(90, 300),
+            life: 0, max: rand(1.2, 2.6), size: rand(2, 4.5), grow: 0, ph: rand(0, 6.3),
           });
         }
       }
@@ -189,12 +189,12 @@ export default function Hero() {
         });
         nextChurn = now + rand(450, 900);
       }
-      const rate = impact ? (hot.current ? 28 : 6) : 0; // embers per second
+      const rate = impact ? (hot.current ? 7 : 2.5) : 0; // motes per second
       if (Math.random() < rate * dt) {
         embers.push({
-          x: cx + rand(-0.7, 0.7) * c.width, y: c.top - r.top + c.height * rand(0.15, 0.5),
-          vx: rand(-6, 6), vy: -rand(16, 52),
-          life: 0, max: rand(3, 7), size: rand(1.5, 5), grow: 0,
+          x: cx + rand(-1.6, 1.6) * c.width, y: c.top - r.top + c.height * rand(0.1, 0.6),
+          vx: rand(-4, 4), vy: -rand(7, 20),
+          life: 0, max: rand(5, 9), size: rand(2.5, 6), grow: 0, ph: rand(0, 6.3),
         });
       }
 
@@ -214,11 +214,13 @@ export default function Hero() {
       ctx.globalCompositeOperation = 'lighter';
       embers = embers.filter((p) => (p.life += dt) < p.max && p.y > -20);
       for (const p of embers) {
-        p.vx = p.vx * (1 - 1.5 * dt) + Math.sin((p.life + p.size) * 2) * 4 * dt;
-        p.vy = p.vy * (1 - 0.8 * dt) - 6 * dt;
+        const ph = p.ph ?? 0;
+        p.vx = p.vx * (1 - 1.5 * dt) + Math.sin(p.life * 0.9 + ph) * 9 * dt; // slow lazy wander
+        p.vy = p.vy * (1 - 0.8 * dt) - 3 * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        ctx.globalAlpha = Math.sin((p.life / p.max) * Math.PI) * 0.75;
+        const twinkle = 0.65 + 0.35 * Math.sin(p.life * 2.6 + ph * 3);
+        ctx.globalAlpha = Math.sin((p.life / p.max) * Math.PI) * 0.42 * twinkle;
         ctx.drawImage(spark, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
       }
       ctx.globalAlpha = 1;
@@ -273,7 +275,9 @@ export default function Hero() {
             <span className="candle-glow" aria-hidden />
             <span className="candle-aura" aria-hidden />
             <span className="candle-wick" aria-hidden />
-            <span className="candle-body" aria-hidden />
+            <span className="candle-body" aria-hidden>
+              <span className="candle-sheen" />
+            </span>
             <span className="candle-flare" aria-hidden />
             <span className="candle-label">
               <span className="candle-arrow" aria-hidden>
