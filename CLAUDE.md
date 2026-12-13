@@ -75,6 +75,8 @@ Lockfile conflicts (`package-lock.json`): don't hand-merge. Take `main`'s versio
 - HQ site: `npm run dev -w @trench/web` (http://localhost:3000), `npm run build -w @trench/web` (static files in `apps/web/out`, for Cloudflare Pages).
 - Extension: `npm run build -w @trench/extension`, then load `apps/extension/dist` unpacked. See `apps/extension/README.md`.
 - Supabase CLI (needed for deploys and `supabase migration new`): `npx supabase <command>`, nothing to install globally.
+  - Live project ref `hmuximqfdpgpundwgcua` (`npx supabase login` once per device, then `npx supabase link --project-ref hmuximqfdpgpundwgcua`).
+  - Deploy: `npx supabase db push --remote` (migrations), `npx supabase functions deploy place-order --remote --use-api`, `npx supabase config push` (auth settings in `supabase/config.jsonc`; run `npx supabase config diff` first so you only change what you mean to).
 
 ## Code rules that protect the ledger
 
