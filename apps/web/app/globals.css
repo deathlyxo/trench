@@ -316,7 +316,7 @@ p { margin: 0; }
 
 /* copy: headline above, one line under the candle in the clouds, a quiet rail at the bottom */
 .scene-copy { position: relative; z-index: 3; padding-top: max(112px, 13vh); text-align: center; padding-inline: 20px; pointer-events: none; }
-.poster { font-size: clamp(2.3rem, 5vw, 4.6rem); line-height: 0.92; text-transform: uppercase; font-stretch: 125%; font-weight: 800; letter-spacing: -0.02em; }
+.poster { font-size: clamp(2.6rem, 6.2vw, 5.6rem); line-height: 0.92; text-transform: uppercase; font-stretch: 125%; font-weight: 800; letter-spacing: -0.02em; }
 .poster .word { display: inline-block; white-space: pre; color: #eef2ef; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7); animation: word-rise 0.7s calc(0.85s + var(--i) * 45ms) cubic-bezier(0.2, 0.9, 0.2, 1) both; }
 @keyframes word-rise { from { opacity: 0; transform: translateY(0.5em); filter: blur(8px); } }
 .hero-sub {

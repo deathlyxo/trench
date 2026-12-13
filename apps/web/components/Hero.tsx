@@ -6,13 +6,13 @@ import { ARRIVE_KEY } from './Arrive';
 import { coins, MAJORS, price } from '../lib/market';
 import { useMe } from '../lib/useMe';
 
-const TITLE = ['Learn', 'the', 'trenches', '/', 'with', 'fake', 'money'];
+const TITLE = ['Survive', 'the', '/', 'trenches'];
 const IMPACT_MS = 800; // the candle breaks the cloud surface; matches the 0.8s CSS delays on sc-lit, sc-shake, sc-heave
 
 /**
  * Layered scene: still plate and cloud layers, candle drawn in code. It opens dark, then the candle bursts up
  * through the clouds: the screen shakes, the clouds heave and throw off smoke, and the light flares. Hovering the
- * candle makes it glow; clicking it launches the candle off the top and a green flash carries you into Boot Camp
+ * candle makes it glow; clicking it (Ape in) grows the candle off the top and a green flash carries you into Boot Camp
  * (signed in) or profile setup (everyone else).
  */
 export default function Hero() {
@@ -214,7 +214,7 @@ export default function Hero() {
           onPointerLeave={heat(false)}
           onFocus={heat(true)}
           onBlur={heat(false)}
-          aria-label={me?.handle ? 'Discover: enter Boot Camp' : 'Discover: create your profile'}
+          aria-label={me?.handle ? 'Ape in: enter Boot Camp' : 'Ape in: create your profile'}
         >
           <span className="candle-rig">
             <span className="candle-glow" aria-hidden />
@@ -224,7 +224,7 @@ export default function Hero() {
               <span className="candle-arrow" aria-hidden>
                 ↑
               </span>
-              <span>Discover</span>
+              <span>Ape in</span>
             </span>
           </span>
         </Link>
@@ -242,7 +242,7 @@ export default function Hero() {
         <div className="sc-fade" aria-hidden />
 
         <div className="scene-copy">
-          <h1 className="poster" aria-label="Learn the trenches with fake money">
+          <h1 className="poster" aria-label="Survive the trenches">
             {TITLE.map((w, i) =>
               w === '/' ? (
                 <br key={i} />
@@ -254,7 +254,7 @@ export default function Hero() {
             )}
           </h1>
         </div>
-        <p className="hero-sub">Real memecoins. Real prices. Paper SOL.</p>
+        <p className="hero-sub">Live memecoins, paper SOL, zero real money at risk. Train here first.</p>
 
         <div className="scene-rail">
           <span>

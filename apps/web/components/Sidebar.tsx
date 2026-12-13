@@ -68,7 +68,7 @@ export default function Sidebar() {
           </>
         ) : (
           <>
-            <p className="side-welcome">Learn the trenches with fake money.</p>
+            <p className="side-welcome">Survive the trenches.</p>
             <Link href="/account/" className="btn btn-primary btn-sm">Sign in free</Link>
           </>
         )}
