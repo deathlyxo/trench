@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import NotConnected from '../../../components/NotConnected';
 import { supabase } from '../../../lib/supabase';
 
-type Profile = { handle: string; bio: string | null; avatar_url: string | null; is_public: boolean };
+type Profile = { handle: string; bio: string | null; avatar_url: string | null; banner_url: string | null; is_public: boolean };
 type Msg = { text: string; ok?: boolean };
 const HANDLE = /^[A-Za-z0-9_]{3,20}$/;
 
@@ -16,7 +16,7 @@ export default function Account() {
     const { data } = await supabase!.auth.getUser();
     setUserId(data.user?.id ?? null);
     if (!data.user) return setProfile(null);
-    const { data: p } = await supabase!.from('profiles').select('handle, bio, avatar_url, is_public').eq('user_id', data.user.id).maybeSingle();
+    const { data: p } = await supabase!.from('profiles').select('handle, bio, avatar_url, banner_url, is_public').eq('user_id', data.user.id).maybeSingle();
     setProfile(p as Profile | null);
   }
 
@@ -96,6 +96,26 @@ function ProfileForm({ userId, profile, onSaved }: { userId: string; profile: Pr
   const [handle, setHandle] = useState(profile?.handle ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [avatar, setAvatar] = useState(profile?.avatar_url ?? '');
+  const [banner, setBanner] = useState(profile?.banner_url ?? '');
+  const [uploading, setUploading] = useState<'' | 'avatar' | 'banner'>('');
+
+  // Pictures go to the public profile-media bucket, in a folder only this user can write to.
+  // shortcut: replaced pictures stay in storage; delete the old file on save if storage use grows.
+  async function upload(kind: 'avatar' | 'banner', file: File | undefined) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setMsg({ text: 'Pictures must be PNG, JPG, WebP or GIF.' });
+    if (file.size > 2 * 1024 * 1024) return setMsg({ text: 'Pictures must be 2 MB or smaller.' });
+    setUploading(kind);
+    const path = `${userId}/${kind}-${Date.now()}.${file.type.split('/')[1]}`;
+    const bucket = supabase!.storage.from('profile-media');
+    const { error } = await bucket.upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+    setUploading('');
+    if (error) return setMsg({ text: `Upload failed: ${error.message}` });
+    const url = bucket.getPublicUrl(path).data.publicUrl;
+    if (kind === 'avatar') setAvatar(url);
+    else setBanner(url);
+    setMsg({ text: 'Picture uploaded. Save to show it on your profile.', ok: true });
+  }
   const [isPublic, setIsPublic] = useState(profile?.is_public ?? true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>({ text: '' });
@@ -104,9 +124,9 @@ function ProfileForm({ userId, profile, onSaved }: { userId: string; profile: Pr
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!HANDLE.test(handle)) return setMsg({ text: 'Handles are 3 to 20 letters, numbers or underscores.' });
-    if (avatar && !/^https:\/\/\S{1,490}$/.test(avatar)) return setMsg({ text: 'Avatar must be an https:// image link.' });
+    if (avatar && !/^https:\/\/\S{1,490}$/.test(avatar)) return setMsg({ text: 'Profile picture must be an https:// image link.' });
     setBusy(true);
-    const fields = { handle, bio: bio.trim() || null, avatar_url: avatar.trim() || null, is_public: isPublic };
+    const fields = { handle, bio: bio.trim() || null, avatar_url: avatar.trim() || null, banner_url: banner || null, is_public: isPublic };
     const { error } = creating
       ? await supabase!.from('profiles').insert({ user_id: userId, ...fields })
       : await supabase!.from('profiles').update(fields).eq('user_id', userId);
@@ -136,9 +156,32 @@ function ProfileForm({ userId, profile, onSaved }: { userId: string; profile: Pr
         <label>Bio <span className="hint">Optional, up to 280 characters</span>
           <textarea maxLength={280} value={bio} onChange={(e) => setBio(e.target.value)} />
         </label>
-        <label>Avatar link <span className="hint">Optional, an https:// image URL</span>
-          <input type="text" inputMode="url" maxLength={500} value={avatar} onChange={(e) => setAvatar(e.target.value)} />
-        </label>
+        <div className="pics">
+          <div className="pics-banner" style={banner ? { backgroundImage: `url("${banner}")` } : undefined}>
+            {avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="pics-avatar" src={avatar} alt="Your profile picture" referrerPolicy="no-referrer" />
+            ) : (
+              <span className="pics-avatar" aria-hidden>{(handle || '?')[0]!.toUpperCase()}</span>
+            )}
+          </div>
+          <div className="pics-actions">
+            <label className="btn btn-glass btn-sm">
+              {uploading === 'avatar' ? 'Uploading…' : avatar ? 'Change picture' : 'Upload picture'}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden disabled={Boolean(uploading)}
+                onChange={(e) => { void upload('avatar', e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            <label className="btn btn-glass btn-sm">
+              {uploading === 'banner' ? 'Uploading…' : banner ? 'Change banner' : 'Upload banner'}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden disabled={Boolean(uploading)}
+                onChange={(e) => { void upload('banner', e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {(avatar || banner) && (
+              <button type="button" className="link" onClick={() => { setAvatar(''); setBanner(''); }}>Remove pictures</button>
+            )}
+          </div>
+          <p className="hint">PNG, JPG, WebP or GIF, up to 2 MB. A wide banner looks best (about 3 to 1).</p>
+        </div>
         <label className="check">
           <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
           Show my profile, trades and rank to everyone

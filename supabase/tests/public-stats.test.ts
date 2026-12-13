@@ -62,6 +62,29 @@ describe('public_profile', () => {
     expect(p.trades[0]).toMatchObject({ address: MINT, cash_lamports: String(3n * SOL), mcap_usd: 50000 });
   });
 
+  it('shows realised P&L over time, biggest wins and losses, holdings and activity', async () => {
+    const [{ p: w }] = await as<{ p: Record<string, any> }>(db, 'anon', `select public_profile('winner') p`);
+    expect(w).toMatchObject({ is_me: false, banner_url: null, realised_lamports: String(2n * SOL), holdings: [], worst: [] });
+    expect(w.best).toEqual([expect.objectContaining({ address: MINT, realised_lamports: String(2n * SOL), return_pct: 200 })]);
+    expect(w.pnl_series).toEqual([expect.objectContaining({ pnl: String(2n * SOL) })]);
+    expect(w.activity).toEqual([expect.objectContaining({ n: 2 })]);
+    const [{ p: l }] = await as<{ p: Record<string, any> }>(db, 'anon', `select public_profile('loser') p`);
+    expect(l.best).toEqual([]);
+    expect(l.worst).toEqual([expect.objectContaining({ realised_lamports: String(-SOL / 2n), return_pct: -50 })]);
+  });
+
+  it('lets owners set an https banner only', async () => {
+    const [{ owner }] = await as<{ owner: string }>(db, 'service', `select user_id owner from profiles where handle = 'winner'`);
+    await as(db, { user: owner }, `update profiles set banner_url = 'https://img.example/b.png' where user_id = $1`, [owner]);
+    await expect(as(db, { user: owner }, `update profiles set banner_url = 'javascript:alert(1)' where user_id = $1`, [owner])).rejects.toThrow();
+    const [{ p }] = await as<{ p: Record<string, any> }>(db, { user: owner }, `select public_profile('winner') p`);
+    expect(p).toMatchObject({ is_me: true, banner_url: 'https://img.example/b.png' });
+  });
+
+  it('keeps the replay function private', async () => {
+    await expect(as(db, 'anon', `select * from realised_sells(gen_random_uuid())`)).rejects.toThrow(/permission/);
+  });
+
   it('hides private profiles from others but not from their owner', async () => {
     const [{ p }] = await as<{ p: unknown }>(db, 'anon', `select public_profile('hidden') p`);
     expect(p).toBeNull();

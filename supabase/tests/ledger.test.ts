@@ -253,6 +253,11 @@ describe('ledger invariants under random trading', () => {
       await settle(t.id, f.status, f.qtyDelta, f.cashDelta, f.feeLamports, f.priorityFeeLamports);
     }
     await assertInvariants();
+    // the profile's replayed per-sell P&L must add up to what settle_order booked on the position
+    const { rows: replay } = await db.query<{ replayed: string; booked: string }>(
+      `select (select coalesce(sum(realised), 0) from realised_sells($1))::text replayed,
+              (select coalesce(sum(realised_lamports), 0) from positions where account_id = $2)::text booked`, [user, acct.id]);
+    expect(replay[0]!.replayed).toBe(replay[0]!.booked);
     const { rows } = await db.query<{ status: string; n: number }>(
       `select status, count(*)::int n from trades where account_id = $1 group by 1`, [acct.id]);
     expect(rows.map((r) => r.status)).toContain('filled');
