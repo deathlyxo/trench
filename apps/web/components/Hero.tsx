@@ -81,21 +81,21 @@ export default function Hero() {
         timers.push(
           window.setTimeout(() => {
             slot.style.setProperty('--fx', `${rand(x0, x1).toFixed(1)}%`);
-            slot.style.setProperty('--fy', `${rand(52, 66).toFixed(1)}%`);
-            slot.style.setProperty('--fw', `${rand(3, 5.5).toFixed(1)}%`);
-            slot.style.setProperty('--fh', `${rand(6, 10).toFixed(1)}%`);
-            const peak = rand(0.7, 1);
+            slot.style.setProperty('--fy', `${rand(56, 70).toFixed(1)}%`);
+            slot.style.setProperty('--fw', `${rand(9, 13).toFixed(1)}%`);
+            slot.style.setProperty('--fh', `${rand(18, 26).toFixed(1)}%`);
+            // eased swells, never a jump: rise, dip, a second brighter swell, then a long fade out
+            const peak = rand(0.75, 1);
+            const ease = 'cubic-bezier(.45,0,.55,1)';
             slot.animate(
               [
-                { opacity: 0 },
-                { opacity: peak, offset: 0.06 },
-                { opacity: 0.1, offset: 0.18 },
-                { opacity: peak, offset: 0.3 },
-                { opacity: 0.25, offset: 0.48 },
-                { opacity: peak * 0.6, offset: 0.58 },
+                { opacity: 0, easing: ease },
+                { opacity: peak * 0.7, offset: 0.12, easing: ease },
+                { opacity: peak * 0.35, offset: 0.24, easing: ease },
+                { opacity: peak, offset: 0.36, easing: 'cubic-bezier(.3,0,.6,1)' },
                 { opacity: 0 },
               ],
-              { duration: rand(380, 620), easing: 'linear' },
+              { duration: rand(1100, 1500) },
             );
           }, i === 0 ? rand(0, 80) : rand(120, 520)),
         );

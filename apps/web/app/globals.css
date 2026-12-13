@@ -241,17 +241,21 @@ p { margin: 0; }
   mask-image: radial-gradient(ellipse 22% 40% at 50% 56%, #000, rgba(0, 0, 0, 0.45) 45%, transparent 80%);
   opacity: calc(var(--lit) * (0.22 + var(--glow) * 0.38));
 }
-/* green lightning inside the clouds: each pulse sets off a few small flashes in random patches (Hero.tsx picks the
-   patch through --fx/--fy/--fw/--fh and flickers the opacity). A green-lit copy of the bank, masked to one patch. */
+/* green lightning inside the clouds: each pulse sets off a few flashes in random patches (Hero.tsx picks the patch
+   through --fx/--fy/--fw/--fh and fades the opacity). clouds-front-glow.webp is a light map made from the bank's own
+   bright billow faces, so a flash lights the billows rather than laying a blob over them. The mask fades over its
+   whole radius (eased stops) so there is no visible edge. */
 .cl-flash {
   --fx: 50%; --fy: 60%; --fw: 6%; --fh: 11%;
   position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; opacity: 0; will-change: opacity; pointer-events: none;
-  filter: grayscale(1) brightness(1.55) sepia(1) hue-rotate(95deg) saturate(2.4);
+  background-image: url('/hero/clouds-front-glow.webp');
   mix-blend-mode: screen; /* adds light to the cloud underneath instead of painting over it */
-  -webkit-mask-image: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4) 40%, transparent 80%);
-  mask-image: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4) 40%, transparent 80%);
+  --flash-mask: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy),
+    #000, rgba(0, 0, 0, 0.92) 12%, rgba(0, 0, 0, 0.72) 28%, rgba(0, 0, 0, 0.47) 44%,
+    rgba(0, 0, 0, 0.25) 60%, rgba(0, 0, 0, 0.1) 76%, rgba(0, 0, 0, 0.025) 90%, transparent);
+  -webkit-mask-image: var(--flash-mask);
+  mask-image: var(--flash-mask);
 }
-.front .cl-flash { background-image: url('/hero/clouds-front.webp'); }
 .sc-fade {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background: radial-gradient(ellipse 85% 75% at 50% 48%, transparent 55%, rgba(0, 0, 0, 0.6)), linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 22%, transparent 76%, var(--bg));
