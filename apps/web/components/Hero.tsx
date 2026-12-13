@@ -62,6 +62,54 @@ export default function Hero() {
     };
   }, []);
 
+  // lightning: each time the pulse starts up the candle, a few small flashes go off in random cloud patches
+  useEffect(() => {
+    const el = root.current!;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const slots = Array.from(el.querySelectorAll<HTMLElement>('.cl-flash'));
+    const body = el.querySelector<HTMLElement>('.candle-body')!;
+    const rand = (a: number, b: number) => a + Math.random() * (b - a);
+    const timers: number[] = [];
+    // patches in image coordinates; the cloud tops sit around 50 to 68% down each cloud image
+    const zones: [number, number][] = [[20, 36], [40, 60], [64, 80]];
+    const strike = (e: AnimationEvent) => {
+      if (e.animationName !== 'sc-charge' || leaving.current) return;
+      const picks = zones.slice().sort(() => Math.random() - 0.5).slice(0, 2 + Math.floor(Math.random() * 2));
+      const free = slots.slice().sort(() => Math.random() - 0.5);
+      picks.forEach(([x0, x1], i) => {
+        const slot = free[i]!;
+        timers.push(
+          window.setTimeout(() => {
+            slot.style.setProperty('--fx', `${rand(x0, x1).toFixed(1)}%`);
+            slot.style.setProperty('--fy', `${rand(52, 66).toFixed(1)}%`);
+            slot.style.setProperty('--fw', `${rand(3, 5.5).toFixed(1)}%`);
+            slot.style.setProperty('--fh', `${rand(6, 10).toFixed(1)}%`);
+            const peak = rand(0.7, 1);
+            slot.animate(
+              [
+                { opacity: 0 },
+                { opacity: peak, offset: 0.06 },
+                { opacity: 0.1, offset: 0.18 },
+                { opacity: peak, offset: 0.3 },
+                { opacity: 0.25, offset: 0.48 },
+                { opacity: peak * 0.6, offset: 0.58 },
+                { opacity: 0 },
+              ],
+              { duration: rand(380, 620), easing: 'linear' },
+            );
+          }, i === 0 ? rand(0, 80) : rand(120, 520)),
+        );
+      });
+    };
+    body.addEventListener('animationstart', strike);
+    body.addEventListener('animationiteration', strike);
+    return () => {
+      timers.forEach(clearTimeout);
+      body.removeEventListener('animationstart', strike);
+      body.removeEventListener('animationiteration', strike);
+    };
+  }, []);
+
   // canvas: smoke thrown off the clouds on impact (and a slow churn at the candle's base), plus rising embers
   useEffect(() => {
     const cv = canvas.current!;
@@ -206,7 +254,6 @@ export default function Hero() {
             <div className="cl">
               <div className="cl-shade" />
               <div className="cl-lit" />
-              <div className="cl-flash" />
             </div>
           </div>
         </div>
@@ -244,6 +291,9 @@ export default function Hero() {
             <div className="cl">
               <div className="cl-shade" />
               <div className="cl-lit" />
+              <div className="cl-flash" />
+              <div className="cl-flash" />
+              <div className="cl-flash" />
               <div className="cl-flash" />
             </div>
           </div>

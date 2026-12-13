@@ -241,26 +241,17 @@ p { margin: 0; }
   mask-image: radial-gradient(ellipse 22% 40% at 50% 56%, #000, rgba(0, 0, 0, 0.45) 45%, transparent 80%);
   opacity: calc(var(--lit) * (0.22 + var(--glow) * 0.38));
 }
-/* green lightning inside the clouds as the pulse leaves them: a flickering, green-lit copy of each bank.
-   Only opacity animates, so it costs almost nothing. */
+/* green lightning inside the clouds: each pulse sets off a few small flashes in random patches (Hero.tsx picks the
+   patch through --fx/--fy/--fw/--fh and flickers the opacity). A green-lit copy of the bank, masked to one patch. */
 .cl-flash {
-  position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; opacity: 0; will-change: opacity;
-  filter: grayscale(1) brightness(1.5) sepia(1) hue-rotate(95deg) saturate(4.5);
+  --fx: 50%; --fy: 60%; --fw: 6%; --fh: 11%;
+  position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; opacity: 0; will-change: opacity; pointer-events: none;
+  filter: grayscale(1) brightness(1.55) sepia(1) hue-rotate(95deg) saturate(2.4);
+  mix-blend-mode: screen; /* adds light to the cloud underneath instead of painting over it */
+  -webkit-mask-image: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4) 40%, transparent 80%);
+  mask-image: radial-gradient(ellipse var(--fw) var(--fh) at var(--fx) var(--fy), rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4) 40%, transparent 80%);
 }
-.front .cl-flash {
-  background-image: url('/hero/clouds-front.webp');
-  -webkit-mask-image: radial-gradient(ellipse 20% 34% at 50% 58%, #000, transparent 75%);
-  mask-image: radial-gradient(ellipse 20% 34% at 50% 58%, #000, transparent 75%);
-  animation: sc-flash-front 3.8s 2.2s linear infinite;
-}
-.back .cl-flash {
-  background-image: url('/hero/clouds-back.webp');
-  -webkit-mask-image: radial-gradient(ellipse 14% 30% at 33% 58%, #000, transparent 75%), radial-gradient(ellipse 12% 26% at 68% 62%, #000, transparent 75%);
-  mask-image: radial-gradient(ellipse 14% 30% at 33% 58%, #000, transparent 75%), radial-gradient(ellipse 12% 26% at 68% 62%, #000, transparent 75%);
-  animation: sc-flash-back 3.8s 2.2s linear infinite;
-}
-@keyframes sc-flash-front { 0% { opacity: 0; } 2% { opacity: 0.9; } 4% { opacity: 0.25; } 6% { opacity: 1; } 11% { opacity: 0.2; } 17%, 100% { opacity: 0; } }
-@keyframes sc-flash-back { 0%, 4% { opacity: 0; } 6% { opacity: 0.75; } 8% { opacity: 0.1; } 10% { opacity: 0.9; } 15% { opacity: 0.15; } 21%, 100% { opacity: 0; } }
+.front .cl-flash { background-image: url('/hero/clouds-front.webp'); }
 .sc-fade {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
   background: radial-gradient(ellipse 85% 75% at 50% 48%, transparent 55%, rgba(0, 0, 0, 0.6)), linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 22%, transparent 76%, var(--bg));
@@ -334,7 +325,10 @@ p { margin: 0; }
    down from where it left. Only transform and opacity animate here, so the GPU does all of it. */
 .scene.entering { animation-play-state: paused; } /* stop the breathing light from recalculating the scene's filters */
 .scene.entering .candle-rig { will-change: transform; animation: sc-grow 0.6s cubic-bezier(0.55, 0, 0.9, 0.4) forwards; }
-@keyframes sc-grow { 0% { transform: none; } 18% { transform: scaleY(0.96); } 100% { transform: scaleY(3.4); } }
+@keyframes sc-grow { 0% { transform: none; } 18% { transform: scale(0.98, 0.96); } 100% { transform: scale(2.4, 3.4); } }
+/* while growing, the body stays solid down into the clouds: a stretched fade would look like the base lifting away */
+.scene.entering .candle-body, .scene.entering .candle-flare { -webkit-mask-image: linear-gradient(to top, transparent, #000 6%); mask-image: linear-gradient(to top, transparent, #000 6%); }
+.scene.entering .candle-glow, .scene.entering .candle-aura { -webkit-mask-image: none; mask-image: none; }
 .candle-flare {
   position: absolute; inset: 0; opacity: 0; pointer-events: none; border-radius: 3px 3px 0 0;
   background: linear-gradient(90deg, #8dffc1, #f4fff8 50%, #8dffc1);
