@@ -189,12 +189,13 @@ p { margin: 0; }
   --px: 0; --py: 0;
   --glow: calc((var(--pulse) * 0.3 + var(--hot) * 0.7) * var(--lit));
   position: relative; height: max(660px, 100svh); overflow: hidden; isolation: isolate; background: #030504;
-  animation: sc-breathe 4.6s ease-in-out infinite alternate, sc-lit 1.8s 0.8s ease-out both, sc-shake 0.6s 0.8s linear both;
+  animation: sc-breathe 4.6s ease-in-out infinite alternate, sc-lit 2.4s 0.45s ease-out both, sc-shake 0.6s 0.8s linear both;
   transition: --hot 0.6s ease;
 }
 .scene:has(.candle:hover), .scene:has(.candle:focus-visible) { --hot: 1; }
 @keyframes sc-breathe { from { --pulse: 0; } to { --pulse: 1; } }
-@keyframes sc-lit { 0% { --lit: 0; } 10% { --lit: 2; } 100% { --lit: 1; } }
+/* the candle is the only light: nothing shows until it starts glowing inside the clouds, it flares as it breaks out */
+@keyframes sc-lit { 0% { --lit: 0; } 14% { --lit: 0.3; } 22% { --lit: 1.8; } 100% { --lit: 1; } }
 @keyframes sc-shake {
   0%, 100% { translate: 0 0; } 8% { translate: -7px 5px; } 20% { translate: 6px -4px; } 34% { translate: -5px 3px; }
   48% { translate: 3px -2px; } 64% { translate: -2px 1px; } 80% { translate: 1px 0; }
@@ -204,8 +205,7 @@ p { margin: 0; }
 .sc-plate {
   inset: -3%; background: url('/hero/plate.webp') center 62% / cover no-repeat;
   transform: translate3d(calc(var(--px) * -10px), calc(var(--py) * -6px), 0) scale(1.04);
-  filter: brightness(calc(0.55 + var(--lit) * 0.35));
-  animation: sc-in 2.2s 0.1s ease-out both;
+  filter: brightness(calc(min(var(--lit), 1.4) * 0.9));
 }
 .sc-halo {
   position: absolute; left: 50%; top: 62%; width: min(80vw, 980px); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
@@ -231,9 +231,10 @@ p { margin: 0; }
 .cl-shade, .cl-lit { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat; }
 .back .cl-shade, .back .cl-lit { background-image: url('/hero/clouds-back.webp'); }
 .front .cl-shade, .front .cl-lit { background-image: url('/hero/clouds-front.webp'); }
-/* the front bank is solid from the first frame so the rising candle stays hidden inside it */
-.cl-shade { filter: grayscale(1) brightness(0.3) contrast(1.15); }
-.back .cl-shade { filter: grayscale(1) brightness(0.22) contrast(1.1); animation: sc-in 2.2s 0.1s ease-out both; }
+/* the clouds are lit by the candle (--lit), so they start black. The front bank stays opaque, which keeps the
+   growing candle hidden inside it until it breaks out. */
+.cl-shade { filter: grayscale(1) brightness(calc(min(var(--lit), 1.4) * 0.3)) contrast(1.15); }
+.back .cl-shade { filter: grayscale(1) brightness(calc(min(var(--lit), 1.4) * 0.22)) contrast(1.1); }
 .cl-lit {
   filter: grayscale(1) brightness(0.95) sepia(1) hue-rotate(95deg) saturate(3);
   -webkit-mask-image: radial-gradient(ellipse 22% 40% at 50% 56%, #000, rgba(0, 0, 0, 0.45) 45%, transparent 80%);
