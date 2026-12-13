@@ -1,3 +1,4 @@
+import Arrive from '../../components/Arrive';
 import Disclaimer from '../../components/Disclaimer';
 import Sidebar from '../../components/Sidebar';
 import Ticker from '../../components/Ticker';
@@ -13,6 +14,7 @@ export default function HqLayout({ children }: { children: React.ReactNode }) {
         <main className="content">{children}</main>
         <Disclaimer />
       </div>
+      <Arrive />
     </div>
   );
 }
