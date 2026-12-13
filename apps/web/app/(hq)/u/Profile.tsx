@@ -127,18 +127,22 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
         </div>
         <div className="pf-id-body">
           <div className="pf-who">
-            {avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
-            ) : (
-              <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
-            )}
-            <h1>{p.handle}</h1>
-            <ul className="pf-chips">
-              {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
-              <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
-              {!p.is_public && <li className="pf-chip">Private</li>}
-            </ul>
+            <div className="pf-head">
+              {avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
+              ) : (
+                <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
+              )}
+              <div className="pf-name">
+                <h1>{p.handle}</h1>
+                <ul className="pf-chips">
+                  {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
+                  <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
+                  {!p.is_public && <li className="pf-chip">Private</li>}
+                </ul>
+              </div>
+            </div>
             {p.bio && <p className="pf-bio">{p.bio}</p>}
             <span className="pf-actions">
               {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
