@@ -81,6 +81,17 @@ describe('public_profile', () => {
     expect(p).toMatchObject({ is_me: true, banner_url: 'https://img.example/b.png' });
   });
 
+  it('summarises how a trader trades, with the same privacy as the profile', async () => {
+    const [{ s: w }] = await as<{ s: Record<string, any> }>(db, 'anon', `select profile_style('Winner') s`);
+    expect(w).toMatchObject({
+      buys: 1, sells: 1, volume_lamports: String(4n * SOL), avg_buy_lamports: String(SOL), avg_entry_mcap: 50000,
+      most_traded: { address: MINT, trades: 2 },
+    });
+    expect(w.avg_hold_seconds).toBeGreaterThanOrEqual(0);
+    const [{ s: hidden }] = await as<{ s: unknown }>(db, 'anon', `select profile_style('hidden') s`);
+    expect(hidden).toBeNull();
+  });
+
   it('keeps the replay function private', async () => {
     await expect(as(db, 'anon', `select * from realised_sells(gen_random_uuid())`)).rejects.toThrow(/permission/);
   });

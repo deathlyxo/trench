@@ -1,9 +1,12 @@
-import type { ProfileData } from './Profile';
+import type { ProfileData, Style } from './Profile';
 
 // Sample profile for reviewing the page locally (/u/?demo), before anyone has traded. Never used in production.
 const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
 const ymd = (ago: number) => day(ago).slice(0, 10);
 const SOL = 1e9;
+// real mints, so the holdings show live values
+const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+const GOAT = 'CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump';
 const pnl = [[60, 0.4], [55, 1.1], [48, 0.7], [41, 1.9], [33, 1.4], [27, 2.6], [20, 2.1], [14, 3.4], [9, 3.0], [4, 4.2], [1, 4.05]];
 
 export const DEMO: ProfileData = {
@@ -26,15 +29,22 @@ export const DEMO: ProfileData = {
   worst: [
     { symbol: 'RUGCOIN', address: 'demo4', realised_lamports: String(-0.95 * SOL), return_pct: -91, sold_at: day(48) },
     { symbol: 'FOMO', address: 'demo5', realised_lamports: String(-0.5 * SOL), return_pct: -42, sold_at: day(20) },
+    { symbol: 'LATEAPE', address: 'demo8', realised_lamports: String(-0.21 * SOL), return_pct: -17, sold_at: day(9) },
   ],
   holdings: [
-    { symbol: 'BONK', address: 'demo6', decimals: 5, qty_atoms: String(1.2e11), cost_lamports: String(0.8 * SOL), opened_at: day(2) },
-    { symbol: 'GOAT', address: 'demo7', decimals: 6, qty_atoms: String(4.1e9), cost_lamports: String(0.35 * SOL), opened_at: day(0.3) },
+    { symbol: 'BONK', address: BONK, decimals: 5, qty_atoms: String(1.2e11), cost_lamports: String(0.8 * SOL), opened_at: day(2) },
+    { symbol: 'GOAT', address: GOAT, decimals: 6, qty_atoms: String(4.1e9), cost_lamports: String(0.35 * SOL), opened_at: day(0.3) },
   ],
   activity: Array.from({ length: 60 }, (_, i) => ({ d: ymd(i), n: [0, 2, 5, 1, 8, 0, 3, 12, 0, 1][i % 10]! })).filter((a) => a.n > 0),
   trades: [
-    { side: 'buy', symbol: 'GOAT', address: 'demo7', decimals: 6, qty_atoms: String(4.1e9), cash_lamports: String(-0.35 * SOL), mcap_usd: 412000, created_at: day(0.3) },
+    { side: 'buy', symbol: 'GOAT', address: GOAT, decimals: 6, qty_atoms: String(4.1e9), cash_lamports: String(-0.35 * SOL), mcap_usd: 412000, created_at: day(0.3) },
     { side: 'sell', symbol: 'MOODENG', address: 'demo3', decimals: 6, qty_atoms: String(-2e9), cash_lamports: String(2.25 * SOL), mcap_usd: 1_800_000, created_at: day(4) },
-    { side: 'buy', symbol: 'BONK', address: 'demo6', decimals: 5, qty_atoms: String(1.2e11), cash_lamports: String(-0.8 * SOL), mcap_usd: 9_400_000, created_at: day(2) },
+    { side: 'buy', symbol: 'BONK', address: BONK, decimals: 5, qty_atoms: String(1.2e11), cash_lamports: String(-0.8 * SOL), mcap_usd: 9_400_000, created_at: day(2) },
   ],
+};
+
+export const DEMO_STYLE: Style = {
+  buys: 52, sells: 34, volume_lamports: String(61.8 * SOL), avg_buy_lamports: String(0.62 * SOL),
+  avg_entry_mcap: 840_000, avg_hold_seconds: 3 * 3600 + 1200,
+  most_traded: { symbol: 'WIFHAT', address: 'demo1', trades: 9 },
 };
