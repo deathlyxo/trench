@@ -593,71 +593,78 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .avatar { width: 84px; height: 84px; border-radius: 26px; background: linear-gradient(135deg, #1d2a24, #121614); display: grid; place-items: center; font-weight: 800; font-size: 2rem; color: var(--glow); flex: none; object-fit: cover; border: 1px solid var(--line-2); box-shadow: 0 0 40px -10px rgba(72, 255, 155, 0.4); }
 
 /* ---------- forms ---------- */
-/* trader profile: one hero card (identity and total profit), a strip of how they trade, then the record:
-   banked profit beside top trades, holdings and recent trades beside activity. Sleek and dense, no filler cards. */
-.pf { padding: 24px 0 0; display: grid; gap: 14px; }
-.pf-card, .pf-hero, .pf-strip {
-  border-radius: var(--r-l); border: 1px solid var(--line);
+/* trader profile, a one-screen dashboard on desktop. A compact profile card (banner, picture, bio) takes a
+   quarter; total profit and a 3x2 strip of trading stats fill the rest of the top row; the record sits below. */
+.pf { padding: 20px 0 0; display: grid; gap: 12px; }
+.pf-card, .pf-id, .pf-strip {
+  border-radius: var(--r-l); border: 1px solid var(--line); min-width: 0;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
-.pf-hero { position: relative; overflow: hidden; }
+
+/* profile card */
+.pf-id { position: relative; overflow: hidden; display: flex; flex-direction: column; }
 .pf-cover {
-  position: absolute; inset: 0 0 auto; height: 150px; background-size: cover; background-position: center;
-  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent); mask-image: linear-gradient(180deg, #000 30%, transparent);
+  position: relative; height: 92px; flex: none; background-size: cover; background-position: center;
+  background-color: #0d1210;
 }
-.pf-cover:not([style]) { background: radial-gradient(70% 140% at 85% 0%, rgba(72, 255, 155, 0.14), transparent 60%), radial-gradient(60% 120% at 10% 0%, rgba(43, 47, 92, 0.6), transparent 70%); }
-.pf-cover-art { position: absolute; inset: 14px 0 0; width: 100%; height: calc(100% - 14px); opacity: 0.38; }
+.pf-cover:not([style]) { background: radial-gradient(70% 140% at 85% 0%, rgba(72, 255, 155, 0.16), transparent 60%), radial-gradient(60% 120% at 10% 0%, rgba(43, 47, 92, 0.6), transparent 70%); }
+.pf-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(8, 10, 9, 0.7)); }
+.pf-cover-art { position: absolute; inset: 8px 0; width: 100%; height: calc(100% - 16px); opacity: 0.4; }
 .pf-cover-art line { stroke-width: 1; }
 .pf-cover-art .up rect { fill: rgba(47, 209, 139, 0.8); } .pf-cover-art .up line { stroke: rgba(47, 209, 139, 0.6); }
 .pf-cover-art .down rect { fill: rgba(255, 92, 108, 0.6); } .pf-cover-art .down line { stroke: rgba(255, 92, 108, 0.45); }
-.pf-hero-body { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 92px 28px 26px; flex-wrap: wrap; }
-.pf-who { display: flex; align-items: flex-end; gap: 18px; min-width: 0; flex: 1 1 360px; }
+.pf-id-body { position: relative; flex: 1; display: flex; flex-direction: column; padding: 0 18px 16px; min-height: 0; }
 .pf-avatar {
-  width: 104px; height: 104px; border-radius: 28px; flex: none; object-fit: cover; display: grid; place-items: center;
-  font-weight: 800; font-size: 2.4rem; color: var(--glow); background: linear-gradient(135deg, #1f2d26, #0d1210);
-  border: 3px solid #0b0f0d; box-shadow: 0 0 0 1px var(--line-2), 0 16px 44px -14px rgba(72, 255, 155, 0.5);
+  width: 76px; height: 76px; border-radius: 22px; flex: none; object-fit: cover; display: grid; place-items: center;
+  margin-top: -40px; font-weight: 800; font-size: 1.9rem; color: var(--glow); background: linear-gradient(135deg, #1f2d26, #0d1210);
+  border: 3px solid #0b0f0d; box-shadow: 0 0 0 1px var(--line-2), 0 14px 36px -12px rgba(72, 255, 155, 0.5);
 }
-.pf-name { min-width: 0; }
-.pf-name h1 { font-size: clamp(1.7rem, 2.8vw, 2.3rem); letter-spacing: -0.035em; line-height: 1.05; overflow-wrap: anywhere; }
-.pf-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
-.pf-chip { font-size: 0.78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--muted); }
+.pf-id h1 { margin-top: 10px; font-size: 1.5rem; letter-spacing: -0.03em; line-height: 1.1; overflow-wrap: anywhere; }
+.pf-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; }
+.pf-chip { font-size: 0.74rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--muted); }
 .pf-chip.hot { color: var(--glow); background: rgba(72, 255, 155, 0.08); border-color: rgba(72, 255, 155, 0.25); }
-.pf-bio { margin-top: 10px; max-width: 56ch; font-size: 0.95rem; color: #c9d1cc; }
-.pf-total { display: grid; justify-items: end; gap: 4px; text-align: right; }
+.pf-bio { margin-top: 8px; font-size: 0.86rem; color: #c9d1cc; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pf-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.pf-actions .btn { flex: 1; justify-content: center; }
+
+/* total profit */
+.pf-total { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .pf-label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem; }
-.pf-total-num { font-size: clamp(2.2rem, 4.4vw, 3.4rem); font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+.pf-total-num { font-size: clamp(2.2rem, 3.4vw, 3.2rem); font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
 .pf-total-num.up { text-shadow: 0 0 34px rgba(72, 255, 155, 0.35); }
 .pf-total-num.down { text-shadow: 0 0 34px rgba(255, 92, 108, 0.3); }
-.pf-split { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; font-size: 0.82rem; color: var(--muted); }
-.pf-split > span { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono), monospace; }
-.pf-split i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-.pf-split i.up { background: var(--up); } .pf-split i.down { background: var(--down); }
-.pf-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pf-split { display: grid; gap: 6px; margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.pf-split > div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; }
+.pf-split dt { color: var(--muted); }
+.pf-split dd { margin: 0; font-weight: 600; }
 
-.pf-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; }
-.pf-cell { padding: 16px 20px; min-width: 0; }
-.pf-cell + .pf-cell { border-left: 1px solid var(--line); }
+/* stats */
+.pf-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; margin: 0; }
+.pf-cell { padding: 14px 20px; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.pf-cell:not(:nth-child(3n + 1)) { border-left: 1px solid var(--line); }
+.pf-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
 .pf-cell dt { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
 .pf-cell dd { margin: 0; }
-.pf-cell dd.num { margin-top: 6px; font-size: 1.35rem; font-weight: 600; white-space: nowrap; }
+.pf-cell dd.num { margin-top: 4px; font-size: 1.3rem; font-weight: 600; white-space: nowrap; }
 .pf-cell-sub { margin-top: 3px !important; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pf-meter { height: 4px; border-radius: 4px; background: rgba(255, 92, 108, 0.35); margin-top: 8px !important; overflow: hidden; }
+.pf-meter { height: 4px; border-radius: 4px; background: rgba(255, 92, 108, 0.35); margin-top: 7px !important; overflow: hidden; }
 .pf-meter i { display: block; height: 100%; background: var(--up); border-radius: 4px; box-shadow: 0 0 10px rgba(72, 255, 155, 0.5); }
 
-.pf-card { padding: 20px 22px; min-width: 0; display: flex; flex-direction: column; }
+/* record cards */
+.pf-card { padding: 16px 20px; display: flex; flex-direction: column; }
 .pf-card h2 { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
 .pf-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .pf-head-note { font-size: 0.8rem; }
-.pf-sub-line { margin-top: 4px; font-size: 0.85rem; color: var(--muted); }
+.pf-sub-line { margin-top: 2px; font-size: 0.85rem; color: var(--muted); }
 .pf-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); flex: none; }
 .pf-seg button { font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 5px 11px; border-radius: 7px; cursor: pointer; transition: color 0.15s, background 0.15s; }
 .pf-seg button:hover { color: var(--text); }
 .pf-seg button[aria-selected='true'] { color: var(--text); background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .pf-count { color: var(--muted); margin-left: 4px; font-family: var(--font-mono), monospace; }
-.pf-empty { margin: auto 0; padding: 24px 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
+.pf-empty { margin: auto 0; padding: 20px 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
 
-.pf-chart-wrap { position: relative; flex: 1; min-height: 210px; margin-top: 14px; }
+.pf-chart-wrap { position: relative; flex: 1; min-height: 200px; margin-top: 10px; }
 .pf-chart { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pf-gridline { stroke: rgba(255, 255, 255, 0.04); vector-effect: non-scaling-stroke; }
 .pf-zero { stroke: var(--line-2); stroke-dasharray: 3 5; vector-effect: non-scaling-stroke; }
@@ -666,24 +673,26 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-chart-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 0.9rem; }
 .pf-dates { display: flex; justify-content: space-between; font-size: 0.75rem; margin-top: 8px; }
 
-.pf-trades { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
-.pf-trades li { position: relative; display: flex; align-items: center; gap: 12px; padding: 11px 10px; margin: 0 -10px; border-radius: 12px; transition: background 0.15s; overflow: hidden; }
+/* ranked coin lists (top trades, most traded): a column, so rows keep their height and the list scrolls */
+.pf-trades { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pf-trades li { position: relative; flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; transition: background 0.15s; overflow: hidden; }
 .pf-trades li:hover { background: rgba(255, 255, 255, 0.04); }
 .pf-place { width: 14px; color: var(--muted); font-size: 0.8rem; text-align: center; }
 .pf-coin { flex: 1; min-width: 0; display: grid; }
-.pf-coin a, .pf-coin-cell a, .pf-facts a { font-weight: 700; text-decoration: none; color: var(--text); }
-.pf-coin a:hover, .pf-coin-cell a:hover, .pf-facts a:hover { color: var(--glow); }
-.pf-coin .muted { font-size: 0.78rem; }
+.pf-coin a, .pf-coin-cell a { font-weight: 700; text-decoration: none; color: var(--text); }
+.pf-coin a:hover, .pf-coin-cell a:hover { color: var(--glow); }
+.pf-coin a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-card-head h2 { white-space: nowrap; }
+.pf-amt, .pf-trades > li > b { flex: none; }
+.pf-coin .muted { font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-amt { display: grid; justify-items: end; font-size: 0.78rem; }
-.pf-amt b { font-size: 0.95rem; }
+.pf-amt b, .pf-trades > li > b { font-size: 0.95rem; }
 .pf-bar { position: absolute; left: 10px; bottom: 3px; height: 2px; border-radius: 2px; opacity: 0.55; max-width: calc(100% - 20px); }
 .pf-bar.up { background: linear-gradient(90deg, var(--up), transparent); }
 .pf-bar.down { background: linear-gradient(90deg, var(--down), transparent); }
 
-.pf-table { margin-top: 2px; }
-.pf-book .table-wrap { margin-top: 10px; }
-.pf-table th { padding: 10px 12px; }
-.pf-table td { padding: 10px 12px; }
+.pf-book .table-wrap { margin-top: 8px; }
+.pf-table th, .pf-table td { padding: 8px 12px; }
 .pf-coin-cell { display: flex; align-items: center; gap: 10px; }
 .pf-coin-cell > span { display: grid; }
 .pf-coin-cell .muted { font-size: 0.76rem; font-weight: 400; }
@@ -692,94 +701,68 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-side.buy { color: var(--up); background: rgba(47, 209, 139, 0.1); }
 .pf-side.sell { color: var(--down); background: rgba(255, 92, 108, 0.1); }
 
-.pf-act { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; gap: 3px; margin-top: 16px; }
+.pf-act { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; gap: 3px; margin-top: 12px; }
 .pf-act i { display: block; aspect-ratio: 1; border-radius: 3px; background: rgba(255, 255, 255, 0.05); }
 .pf-act i.future { background: transparent; }
 .pf-act .l1 { background: rgba(72, 255, 155, 0.2); }
 .pf-act .l2 { background: rgba(72, 255, 155, 0.4); }
 .pf-act .l3 { background: rgba(72, 255, 155, 0.65); }
 .pf-act .l4 { background: var(--glow); box-shadow: 0 0 8px rgba(72, 255, 155, 0.55); }
-.pf-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 16px 0 0; border-radius: 12px; overflow: hidden; background: var(--line); }
-.pf-facts > div { background: #0b0e0d; padding: 10px 12px; }
-.pf-facts > div:nth-child(3) { grid-column: span 2; }
+.pf-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 12px 0 0; border-radius: 12px; overflow: hidden; background: var(--line); }
+.pf-facts > div { background: #0b0e0d; padding: 8px 12px; }
 .pf-facts dt { color: var(--muted); font-size: 0.74rem; }
-.pf-facts dd { margin: 3px 0 0; font-weight: 600; font-size: 0.95rem; }
+.pf-facts dd { margin: 2px 0 0; font-weight: 600; font-size: 0.95rem; }
 
-/* desktop: the whole profile fits one screen, edge to edge, like a dashboard */
 .content:has(> .pf) { max-width: none; padding-bottom: 20px; }
 @media (min-width: 1101px) {
   .pf {
-    height: calc(100dvh - 80px); min-height: 700px; padding-top: 12px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: 'hero hero hero' 'strip strip strip' 'chart chart top' 'book book act';
+    height: calc(100dvh - 80px); min-height: 640px; padding-top: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'id total strip strip' 'chart chart top coins' 'act book book book';
   }
-  .pf-hero { grid-area: hero; }
+  .pf-id { grid-area: id; }
+  .pf-total { grid-area: total; }
   .pf-strip { grid-area: strip; }
   .pf-chart-card { grid-area: chart; }
   .pf-top { grid-area: top; }
+  .pf-coins { grid-area: coins; }
   .pf-book { grid-area: book; }
   .pf-activity { grid-area: act; }
-  .pf-card { min-height: 0; overflow: hidden; padding: 16px 20px; }
-  /* the banner fills the hero, darkened where the text sits */
-  .pf-cover { inset: 0; height: auto; -webkit-mask-image: none; mask-image: none; }
-  .pf-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 8, 7, 0.82), rgba(6, 8, 7, 0.25) 45%, rgba(6, 8, 7, 0.25) 60%, rgba(6, 8, 7, 0.82)); }
-  .pf-cover-art { inset: 10px 0; height: calc(100% - 20px); }
-  .pf-hero-body { padding: 20px 26px; align-items: center; }
-  .pf-who { align-items: center; }
-  .pf-avatar { width: 88px; height: 88px; border-radius: 24px; font-size: 2rem; }
-  .pf-name h1, .pf-total-num { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
-  .pf-bio { margin-top: 8px; }
-  .pf-actions { margin-top: 8px; }
-  .pf-cell { padding: 12px 20px; }
-  .pf-cell dd.num { margin-top: 4px; font-size: 1.25rem; }
-  .pf-chart-wrap { min-height: 0; margin-top: 10px; }
-  /* a flex column, so rows keep their height and the list scrolls instead of squashing */
-  .pf-trades { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden auto; margin-top: 8px; }
-  .pf-trades li { flex: none; margin: 0; }
-  .pf-trades li { padding: 8px 10px; }
-  .pf-book .table-wrap { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
-  .pf-trades, .pf-book .table-wrap { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
+  .pf-card { min-height: 0; overflow: hidden; }
+  .pf-chart-wrap { min-height: 0; }
+  .pf-trades, .pf-book .table-wrap { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
   .pf-book thead th { position: sticky; top: 0; background: #0d100f; z-index: 1; }
-  .pf-table td { padding: 8px 12px; }
-  .pf-act { flex: 1; min-height: 56px; grid-template-rows: repeat(7, minmax(0, 1fr)); margin-top: 12px; }
+  .pf-act { flex: 1; min-height: 50px; grid-template-rows: repeat(7, minmax(0, 1fr)); }
   .pf-act i { aspect-ratio: auto; }
-  .pf-facts { grid-template-columns: 1.1fr 1fr 1.3fr; margin-top: 12px; }
-  .pf-facts > div:nth-child(3) { grid-column: auto; }
-  .pf-facts > div { padding: 8px 12px; min-width: 0; }
-  .pf-facts dt, .pf-facts dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-/* laptop screens: a tighter hero and strip so the record still gets the room */
+/* narrower desktops: top trades gets two columns; most traded moves down beside holdings */
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .pf { grid-template-areas: 'id total strip strip' 'chart chart top top' 'act coins book book'; }
+}
+/* laptop-height screens: a little tighter everywhere */
 @media (min-width: 1101px) and (max-height: 980px) {
-  .pf { min-height: 600px; gap: 10px; padding-top: 6px; }
-  .pf-hero-body { padding: 14px 22px; }
-  .pf-avatar { width: 64px; height: 64px; border-radius: 18px; font-size: 1.5rem; }
-  .pf-name h1 { font-size: 1.6rem; }
-  .pf-chips { margin-top: 6px; }
-  .pf-bio { margin-top: 6px; font-size: 0.88rem; }
-  .pf-total-num { font-size: 2.3rem; }
-  .pf-actions { margin-top: 6px; }
-  .pf-actions .btn { padding: 7px 14px; }
-  .pf-cell { padding: 9px 18px; }
+  .pf { gap: 10px; padding-top: 6px; }
+  .pf-cover { height: 72px; }
+  .pf-avatar { width: 62px; height: 62px; border-radius: 18px; margin-top: -32px; font-size: 1.5rem; }
+  .pf-id h1 { margin-top: 6px; font-size: 1.3rem; }
+  .pf-bio { -webkit-line-clamp: 1; }
+  .pf-actions { padding-top: 8px; }
+  .pf-actions .btn { padding: 6px 12px; }
+  .pf-total-num { font-size: 2.2rem; }
+  .pf-split { margin-top: 6px; padding-top: 8px; gap: 3px; }
+  .pf-cell { padding: 8px 18px; }
   .pf-cell dd.num { font-size: 1.1rem; margin-top: 2px; }
-  .pf-meter { margin-top: 5px !important; }
   .pf-card { padding: 12px 18px; }
-  .pf-sub-line { margin-top: 2px; }
   .pf-trades li { padding: 6px 10px; }
-  .pf-table td { padding: 6px 12px; }
-  .pf-table th { padding: 7px 12px; }
+  .pf-table th, .pf-table td { padding: 6px 12px; }
 }
-@media (max-width: 1180px) {
-  .pf-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pf-cell:nth-child(4) { border-left: 0; }
-  .pf-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
+@media (max-width: 1100px) {
+  .pf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-strip, .pf-chart-card, .pf-book { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
-  .pf-hero-body { padding: 76px 18px 20px; gap: 20px; }
-  .pf-who { flex-direction: column; align-items: flex-start; gap: 12px; }
-  .pf-avatar { width: 84px; height: 84px; border-radius: 24px; font-size: 2rem; }
-  .pf-total { justify-items: start; text-align: left; width: 100%; padding-top: 18px; border-top: 1px solid var(--line); }
-  .pf-split { justify-content: flex-start; }
+  .pf { grid-template-columns: minmax(0, 1fr); }
   .pf-strip { grid-template-columns: 1fr 1fr; }
   .pf-cell:nth-child(n) { border-left: 0; border-top: 1px solid var(--line); }
   .pf-cell:nth-child(-n + 2) { border-top: 0; }

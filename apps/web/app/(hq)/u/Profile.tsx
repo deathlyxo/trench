@@ -29,7 +29,7 @@ export type ProfileData = {
 export type Style = {
   buys: number; sells: number; volume_lamports: string; avg_buy_lamports: string | null;
   avg_entry_mcap: number | null; avg_hold_seconds: number | null;
-  most_traded: { symbol: string | null; address: string; trades: number } | null;
+  top_coins?: { symbol: string | null; address: string; trades: number; volume_lamports: string; realised_lamports: string }[];
 };
 
 const safeImg = (u: string | null) => (u?.startsWith('https://') ? u : null);
@@ -120,44 +120,42 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
 
   return (
     <div className="pf">
-      {/* identity and the one number everyone looks for first */}
-      <header className="pf-hero">
+      {/* who they are: a compact card, so the numbers get the rest of the screen */}
+      <section className="pf-id">
         <div className="pf-cover" style={banner ? { backgroundImage: `url("${banner}")` } : undefined}>
           {!banner && <BannerArt seed={p.handle} />}
         </div>
-        <div className="pf-hero-body">
-          <div className="pf-who">
-            {avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
-            ) : (
-              <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
-            )}
-            <div className="pf-name">
-              <h1>{p.handle}</h1>
-              <ul className="pf-chips">
-                {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
-                <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
-                {!p.is_public && <li className="pf-chip">Private</li>}
-              </ul>
-              {p.bio && <p className="pf-bio">{p.bio}</p>}
-            </div>
-          </div>
-
-          <div className="pf-total">
-            <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
-            <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? signedSol(total) : '…'}</span>
-            <span className="pf-split">
-              <span><i className={tone(realised) ?? ''} />{signedSol(realised)} banked</span>
-              <span><i className={tone(unrealised) ?? ''} />{settled ? signedSol(unrealised) : '…'} in open coins</span>
-            </span>
-            <span className="pf-actions">
-              {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
-              <button className="btn btn-glass btn-sm" onClick={share}>{copied ? 'Link copied' : 'Share profile'}</button>
-            </span>
-          </div>
+        <div className="pf-id-body">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
+          ) : (
+            <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
+          )}
+          <h1>{p.handle}</h1>
+          <ul className="pf-chips">
+            {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
+            <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
+            {!p.is_public && <li className="pf-chip">Private</li>}
+          </ul>
+          {p.bio && <p className="pf-bio">{p.bio}</p>}
+          <span className="pf-actions">
+            {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
+            <button className="btn btn-glass btn-sm" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
+          </span>
         </div>
-      </header>
+      </section>
+
+      {/* the one number everyone looks for first */}
+      <section className="pf-card pf-total">
+        <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
+        <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? signedSol(total) : '…'}</span>
+        <dl className="pf-split">
+          <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}>{signedSol(realised)}</dd></div>
+          <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? signedSol(unrealised) : '…'}</dd></div>
+          <div title="Leaderboard return on the paper SOL put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
+        </dl>
+      </section>
 
       {/* how they trade, in one row */}
       <dl className="pf-strip">
@@ -179,11 +177,14 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
       <section className="pf-card pf-top">
         <TopTrades best={p.best} worst={p.worst} />
       </section>
+      <section className="pf-card pf-coins">
+        <TopCoins coins={style?.top_coins} />
+      </section>
       <section className="pf-card pf-book">
         <Book holdings={p.holdings} values={values} trades={p.trades} />
       </section>
       <section className="pf-card pf-activity">
-        <Activity days={p.activity} mostTraded={style?.most_traded ?? null} />
+        <Activity days={p.activity} />
       </section>
     </div>
   );
@@ -338,6 +339,33 @@ function TopTrades({ best, worst }: { best: Close[]; worst: Close[] }) {
   );
 }
 
+function TopCoins({ coins }: { coins: Style['top_coins'] }) {
+  return (
+    <>
+      <div className="pf-card-head"><h2>Most traded</h2><span className="muted pf-head-note">Banked profit</span></div>
+      {!coins?.length ? (
+        <p className="pf-empty">Their most traded coins show here after a few trades.</p>
+      ) : (
+        <ol className="pf-trades">
+          {coins.map((c) => {
+            const v = Number(c.realised_lamports);
+            return (
+              <li key={c.address}>
+                <CoinIcon coin={{ icon: null, symbol: c.symbol ?? '?' }} size={30} />
+                <span className="pf-coin">
+                  <a href={coinUrl(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
+                  <span className="muted">{c.trades} trades · {sol(Number(c.volume_lamports))} volume</span>
+                </span>
+                <b className={`num ${tone(v) ?? ''}`}>{v ? signedSol(v) : '–'}</b>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </>
+  );
+}
+
 function Book({ holdings, values, trades }: { holdings: Holding[]; values: Record<string, number | null | undefined>; trades: Trade[] }) {
   const [tab, setTab] = useState<'holding' | 'history'>(holdings.length ? 'holding' : 'history');
   return (
@@ -413,7 +441,7 @@ function Book({ holdings, values, trades }: { holdings: Holding[]; values: Recor
 }
 
 /** 26 weeks of days (UTC), Monday at the top; brighter means more trades that day. */
-function Activity({ days, mostTraded }: { days: ProfileData['activity']; mostTraded: Style['most_traded'] }) {
+function Activity({ days }: { days: ProfileData['activity'] }) {
   const WEEKS = 26;
   const counts = new Map(days.map((d) => [d.d, d.n]));
   const today = new Date();
@@ -444,13 +472,6 @@ function Activity({ days, mostTraded }: { days: ProfileData['activity']; mostTra
       <dl className="pf-facts">
         <div><dt>Days traded</dt><dd className="num">{active}</dd></div>
         <div><dt>Longest streak</dt><dd className="num">{streak} {streak === 1 ? 'day' : 'days'}</dd></div>
-        <div>
-          <dt>Most traded</dt>
-          <dd>
-            {mostTraded ? <a href={coinUrl(mostTraded.address)} target="_blank" rel="noopener noreferrer">{name(mostTraded)}</a> : '–'}
-            {mostTraded && <span className="muted"> · {mostTraded.trades} trades</span>}
-          </dd>
-        </div>
       </dl>
     </>
   );

@@ -87,6 +87,9 @@ describe('public_profile', () => {
       buys: 1, sells: 1, volume_lamports: String(4n * SOL), avg_buy_lamports: String(SOL), avg_entry_mcap: 50000,
       most_traded: { address: MINT, trades: 2 },
     });
+    expect(w.top_coins).toEqual([
+      { symbol: null, address: MINT, trades: 2, volume_lamports: String(4n * SOL), realised_lamports: String(2n * SOL) },
+    ]);
     expect(w.avg_hold_seconds).toBeGreaterThanOrEqual(0);
     const [{ s: hidden }] = await as<{ s: unknown }>(db, 'anon', `select profile_style('hidden') s`);
     expect(hidden).toBeNull();
