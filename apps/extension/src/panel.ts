@@ -70,34 +70,62 @@ function asMoney<T extends HTMLElement>(e: T): T {
   return e;
 }
 
-function avatar(target: HTMLElement, t: { chain: Chain; address: string; symbol: string; image: string }) {
+/** Picture URLs that failed to load this session: never retried, so a broken picture can't flicker. */
+const badImages = new Set<string>();
+/** Each coin's loaded list picture, moved into the rebuilt row on every render instead of reloading. */
+const rowImages = new Map<string, HTMLImageElement>();
+/** Bumped per list render: a pooled picture serves one row per render (a coin can have several Activity rows). */
+let renderGen = 0;
+
+type AvatarToken = { chain: Chain; address: string; symbol: string; image: string };
+
+/**
+ * Draws a coin's picture without flicker: renders run on every live tick, so the header keeps its <img> and list
+ * rows reuse the coin's already-loaded <img>. Tries the known-good URL, then the data's URL (via a fast IPFS
+ * gateway, then as is), then a lookup (images.ts), then initials. Failed URLs are never tried again.
+ */
+function avatar(target: HTMLElement, t: AvatarToken, pooled = false) {
   const key = `${t.chain}:${t.address}`;
-  const initials = () => target.replaceChildren(document.createTextNode(t.symbol.slice(0, 2).toUpperCase() || '?'));
-  const show = (url: string) => {
-    // renders run on every live tick: keep the same <img> so a large picture can finish loading
-    if (target.dataset.key === key && target.dataset.src === url && target.firstElementChild) return;
-    target.dataset.key = key;
-    target.dataset.src = url;
-    const img = el('img');
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.onerror = () => {
-      if (img.src !== t.image && t.image) img.src = t.image; // the gateway copy failed: try the original once
-      else initials();
-    };
-    img.src = url;
-    target.replaceChildren(img);
-  };
-  const url = t.image ? viaGateway(t.image) : images.known.get(key);
-  if (url) return show(url);
-  if (target.dataset.key !== key || target.firstElementChild) {
-    target.dataset.key = key;
-    target.dataset.src = '';
-    initials();
+  const cur = target.firstElementChild as HTMLImageElement | null;
+  // already showing a working picture of this coin: keep it, even if the data now names another URL
+  if (target.dataset.key === key && cur && !badImages.has(cur.src)) return;
+  target.dataset.key = key;
+
+  if (pooled) {
+    const old = rowImages.get(key);
+    if (old && old.dataset.gen !== String(renderGen) && !badImages.has(old.src)) {
+      old.dataset.gen = String(renderGen);
+      return target.replaceChildren(old);
+    }
   }
-  images.tokenImage(t.chain, t.address).then((u) => {
-    if (u && target.dataset.key === key && target.isConnected) show(u);
-  });
+
+  const url = [images.known.get(key), t.image && viaGateway(t.image), t.image].find((u): u is string => !!u && !badImages.has(u));
+  if (!url) {
+    if (!target.firstChild || target.firstElementChild) target.replaceChildren(document.createTextNode(t.symbol.slice(0, 2).toUpperCase() || '?'));
+    images.tokenImage(t.chain, t.address).then((u) => {
+      if (u && !badImages.has(u) && target.dataset.key === key && target.isConnected && !target.firstElementChild) avatar(target, { ...t, image: u }, pooled);
+    });
+    return;
+  }
+
+  const img = el('img');
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => images.known.set(key, url);
+  img.onerror = () => {
+    badImages.add(url).add(img.src);
+    if (rowImages.get(key) === img) rowImages.delete(key);
+    if (target.dataset.key === key && target.firstElementChild === img) {
+      target.replaceChildren();
+      avatar(target, t, pooled); // next URL, a lookup, or initials
+    }
+  };
+  img.src = url;
+  if (pooled) {
+    img.dataset.gen = String(renderGen);
+    if (!rowImages.has(key)) rowImages.set(key, img);
+  }
+  target.replaceChildren(img);
 }
 const chainChip = (chain: Chain) => el('span', `chip c-${chain}`, CHAINS[chain].short);
 const parseNum = (raw: string) => {
@@ -561,6 +589,7 @@ function renderAllChains() {
 }
 
 function renderList() {
+  renderGen++;
   const w = state.w!;
   document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)));
   const list = $('list');
@@ -578,9 +607,9 @@ function renderList() {
   list.replaceChildren(...rows);
 }
 
-function tokenCell(t: { chain: Chain; address: string; symbol: string; image: string }, sub: string) {
+function tokenCell(t: AvatarToken, sub: string) {
   const av = el('span', 'avatar sm');
-  avatar(av, t);
+  avatar(av, t, true);
   return [av, el('div', 'mid', '', [el('div', '', '', [el('b', '', t.symbol), chainChip(t.chain)]), el('span', 'muted small ellipsis', sub)])];
 }
 

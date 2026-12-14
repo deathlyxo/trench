@@ -18,13 +18,15 @@ async function json(url: string, init?: RequestInit): Promise<any> {
   return r.json();
 }
 
-/** Solana: Jupiter's token list, else the mint's own Token-2022 metadata (new pump.fun coins) → its JSON's image. */
-async function lookup(chain: Chain, address: string): Promise<string> {
-  // shortcut: no free picture source for BSC/RH coins beyond DexScreener yet; add one when found
-  if (chain !== 'solana') return '';
-  const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`).catch(() => null);
-  const icon = Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';
-  if (icon) return icon;
+/** GeckoTerminal's token picture (any chain; covers some coins DexScreener has none for). */
+async function gecko(chain: Chain, address: string): Promise<string> {
+  const d = await json(`https://api.geckoterminal.com/api/v2/networks/${CHAINS[chain].gt}/tokens/${address}`).catch(() => null);
+  const u = d?.data?.attributes?.image_url;
+  return typeof u === 'string' && !u.endsWith('missing.png') ? httpsOnly(u) : '';
+}
+
+/** Solana: the mint's own Token-2022 metadata (new pump.fun coins) → its JSON's image. */
+async function mintMetadata(address: string): Promise<string> {
   const info = await json(CHAINS.solana.rpcHttp!, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -32,8 +34,15 @@ async function lookup(chain: Chain, address: string): Promise<string> {
   });
   const ext = info?.result?.value?.data?.parsed?.info?.extensions;
   const uri = httpsOnly(Array.isArray(ext) ? ext.find((e) => e?.extension === 'tokenMetadata')?.state?.uri : '');
-  if (!uri) return '';
-  return httpsOnly((await json(uri))?.image);
+  return uri ? httpsOnly((await json(uri))?.image) : '';
+}
+
+async function lookup(chain: Chain, address: string): Promise<string> {
+  // shortcut: BSC/RH only have GeckoTerminal beyond DexScreener; brand-new coins there may still show initials
+  if (chain !== 'solana') return gecko(chain, address);
+  const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`).catch(() => null);
+  const icon = Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';
+  return icon || (await mintMetadata(address).catch(() => '')) || gecko(chain, address);
 }
 
 const pending = new Map<string, Promise<string>>();
