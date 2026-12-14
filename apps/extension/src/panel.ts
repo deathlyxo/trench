@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { exitValue, posKey, quote, summary, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { exitValue, posKey, quote, summary, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { fetchMarket, nativeUsd, resolvePage, type Market } from './market.ts';
 import * as wallet from './wallet.ts';
 
@@ -26,6 +26,9 @@ const state = {
   detectSeq: 0,
   windowId: -1,
   native: {} as Partial<Record<Chain, number>>,
+  /** Instant Trade: editing presets, PnL shown in USD (else native) */
+  editPresets: false,
+  pnlUsd: true,
 };
 
 const SITE_NAMES: Record<string, string> = { axiom: 'Axiom', gmgn: 'GMGN', padre: 'Padre', dexscreener: 'DexScreener' };
@@ -140,6 +143,9 @@ function render() {
     renderToken(m);
     renderQuote(m);
     renderPosition(m);
+    renderInstantStats(m);
+    // Instant mode shows its own position strip; the full position card is for Advanced
+    if (state.w!.settings.mode === 'instant') $('position').hidden = true;
   } else {
     $('position').hidden = true;
   }
@@ -184,6 +190,12 @@ function renderTradeControls() {
   const m = state.market;
   const w = state.w;
   if (!m || !w) return;
+  const instant = w.settings.mode === 'instant';
+  $('mode-instant').setAttribute('aria-pressed', String(instant));
+  $('mode-advanced').setAttribute('aria-pressed', String(!instant));
+  $('instant').hidden = !instant;
+  $('advanced').hidden = instant;
+  renderInstantControls(m);
   const buy = state.side === 'buy';
   $('side-buy').setAttribute('aria-pressed', String(buy));
   $('side-sell').setAttribute('aria-pressed', String(!buy));
@@ -308,6 +320,131 @@ function renderQuote(m: Market) {
   $('meta-slip').textContent = `Slippage ${w.settings.slippageBps / 100}%`;
   $('meta-speed').textContent = SPEED_NAMES[w.settings.speed];
   $('meta-bal').textContent = buy ? `${f.amount(w.balances[m.chain])} ${c.native}` : `${f.qty(held)} ${m.symbol}`;
+}
+
+// ── Instant Trade ───────────────────────────────────────────────────────────
+const SLIPS = [500, 1000, 1500, 2500, 5000];
+
+/** Saves a change to the Instant presets (a copy, so the stored object is replaced, not mutated). */
+function saveInstant(edit: (i: WalletState['settings']['instant']) => void) {
+  const inst = structuredClone(state.w!.settings.instant);
+  edit(inst);
+  void wallet.updateSettings({ instant: inst });
+}
+
+function presetTabs(target: HTMLElement, active: number, onPick: (i: number) => void) {
+  target.replaceChildren(
+    ...[0, 1, 2].map((i) => {
+      const b = el('button', '', `P${i + 1}`);
+      b.setAttribute('aria-pressed', String(i === active));
+      b.onclick = () => onPick(i);
+      return b;
+    }),
+  );
+}
+
+function presetMeta(target: HTMLElement, p: InstantPreset, chain: Chain, onChange: (patch: Partial<InstantPreset>) => void) {
+  if (!state.editPresets) {
+    const fee = networkFee(chain, p.speed);
+    target.replaceChildren(
+      el('span', '', `Slip ${p.slippageBps / 100}%`),
+      el('span', '', SPEED_NAMES[p.speed]),
+      el('span', '', `Fee ${f.amount(fee)} ${CHAINS[chain].native}`),
+    );
+    return;
+  }
+  const slip = el('select');
+  slip.append(...SLIPS.map((v) => Object.assign(el('option', '', `${v / 100}%`), { value: String(v), selected: v === p.slippageBps })));
+  slip.onchange = () => onChange({ slippageBps: Number(slip.value) });
+  const speed = el('select');
+  speed.append(...(['normal', 'fast', 'turbo'] as Speed[]).map((v) => Object.assign(el('option', '', SPEED_NAMES[v]), { value: v, selected: v === p.speed })));
+  speed.onchange = () => onChange({ speed: speed.value as Speed });
+  target.replaceChildren(el('span', '', 'Slip'), slip, el('span', '', 'Speed'), speed);
+}
+
+function presetButtons(target: HTMLElement, p: InstantPreset, side: 'buy' | 'sell', disabled: boolean, onEdit: (i: number, v: number) => void) {
+  target.replaceChildren(
+    ...p.values.map((v, i) => {
+      if (state.editPresets) {
+        const input = el('input');
+        input.inputMode = 'decimal';
+        input.value = String(v);
+        input.setAttribute('aria-label', `${side} preset ${i + 1}`);
+        input.onchange = () => {
+          const n = parseNum(input.value);
+          if (n && (side === 'buy' || n <= 100)) onEdit(i, n);
+          else input.value = String(v);
+        };
+        return input;
+      }
+      const b = el('button', '', side === 'buy' ? f.amount(v) : `${v}%`);
+      b.disabled = disabled;
+      b.onclick = () => void instantTrade(side, v, p, b);
+      return b;
+    }),
+  );
+}
+
+/** Rebuilds the Instant buttons (on preset / chain / position / edit changes, not on price ticks). */
+function renderInstantControls(m: Market) {
+  const w = state.w!;
+  // don't yank an input out from under the user while they edit presets
+  if (state.editPresets && document.activeElement?.closest('#instant input, #instant select')) return;
+  const inst = w.settings.instant;
+  const buyIdx = Math.min(2, inst.activeBuy);
+  const sellIdx = Math.min(2, inst.activeSell);
+  const bp = inst.buy[m.chain][buyIdx];
+  const sp = inst.sell[sellIdx];
+  const held = w.positions[posKey(m.chain, m.address)]?.qty ?? 0;
+
+  $('it-edit').setAttribute('aria-pressed', String(state.editPresets));
+  $('it-edit').textContent = state.editPresets ? '✓' : '✎';
+  presetTabs($('it-buy-tabs'), buyIdx, (i) => saveInstant((x) => (x.activeBuy = i)));
+  presetTabs($('it-sell-tabs'), sellIdx, (i) => saveInstant((x) => (x.activeSell = i)));
+  presetButtons($('it-buy'), bp, 'buy', false, (i, v) => saveInstant((x) => (x.buy[m.chain][buyIdx].values[i] = v)));
+  presetButtons($('it-sell'), sp, 'sell', !(held > 0), (i, v) => saveInstant((x) => (x.sell[sellIdx].values[i] = v)));
+  presetMeta($('it-buy-meta'), bp, m.chain, (patch) => saveInstant((x) => Object.assign(x.buy[m.chain][buyIdx], patch)));
+  presetMeta($('it-sell-meta'), sp, m.chain, (patch) => saveInstant((x) => Object.assign(x.sell[sellIdx], patch)));
+}
+
+function renderInstantStats(m: Market) {
+  const w = state.w!;
+  const c = CHAINS[m.chain];
+  const p = w.positions[posKey(m.chain, m.address)];
+  $('it-buy-bal').textContent = `${f.amount(w.balances[m.chain])} ${c.native}`;
+  $('it-sell-bal').textContent = `${f.qty(p?.qty ?? 0)} ${m.symbol}`;
+  if (!p) {
+    for (const id of ['it-s-bal', 'it-s-bought', 'it-s-sold', 'it-s-pnl']) signed($(id), '–', 0);
+    return;
+  }
+  const exit = exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed);
+  const pnl = p.realised + (p.qty > 0 ? exit - p.cost : 0);
+  const pct = p.bought ? (pnl / p.bought) * 100 : 0;
+  $('it-s-bal').textContent = f.qty(p.qty);
+  $('it-s-bought').textContent = `${f.amount(p.bought)} ${c.native}`;
+  $('it-s-sold').textContent = `${f.amount(p.sold)} ${c.native}`;
+  signed($('it-s-pnl'), `${state.pnlUsd ? f.usdSigned(pnl * m.nativeUsd) : `${pnl >= 0 ? '+' : ''}${f.amount(pnl)}`} (${f.pct(pct, 0)})`, pnl);
+}
+
+/** One click, one market order, with the clicked preset's slippage and speed. */
+async function instantTrade(side: 'buy' | 'sell', value: number, preset: InstantPreset, btn: HTMLButtonElement) {
+  const m = state.market;
+  if (!m || btn.classList.contains('busy')) return;
+  btn.classList.add('busy');
+  try {
+    const t = await wallet.placeOrder({
+      market: m, side, via: 'quick', speed: preset.speed, slippageBps: preset.slippageBps,
+      amount: side === 'buy' ? value : undefined, pct: side === 'sell' ? value : undefined,
+    });
+    const c = CHAINS[m.chain];
+    if (t.status !== 'filled') toast(STATUS_TEXT[t.status] ?? t.status, 'fail');
+    else if (side === 'buy') toast(`Bought ${f.qty(t.qtyDelta)} ${t.symbol} for ${f.amount(-t.cashDelta)} ${c.native} · ${t.latencyMs} ms`, 'ok');
+    else toast(`Sold ${value}% for ${f.amount(t.cashDelta)} ${c.native} · P&L ${f.amount(t.pnl ?? 0)} ${c.native}`, (t.pnl ?? 0) >= 0 ? 'ok' : '');
+  } catch (e) {
+    toast((e as Error).message, 'fail');
+  } finally {
+    btn.classList.remove('busy');
+  }
 }
 
 function renderPosition(m: Market) {
@@ -465,6 +602,7 @@ function renderSheet() {
   const c = activeChain();
   $<HTMLSelectElement>('set-slip').value = String(w.settings.slippageBps);
   $<HTMLSelectElement>('set-speed').value = w.settings.speed;
+  $<HTMLSelectElement>('set-lines').value = w.settings.chartLines ? 'on' : 'off';
   $('set-presets-unit').textContent = CHAINS[c].native;
   $<HTMLInputElement>('set-presets').value = w.settings.presets[c].join(', ');
   $<HTMLInputElement>('set-sell-presets').value = w.settings.sellPresets.join(', ');
@@ -487,6 +625,15 @@ function renderSheet() {
 }
 
 function wire() {
+  const setMode = (mode: 'instant' | 'advanced') => void wallet.updateSettings({ mode });
+  $('mode-instant').onclick = () => setMode('instant');
+  $('mode-advanced').onclick = () => setMode('advanced');
+  $('it-edit').onclick = () => {
+    state.editPresets = !state.editPresets;
+    (document.activeElement as HTMLElement | null)?.blur();
+    renderTradeControls();
+  };
+  $('it-s-pnl-btn').onclick = () => ((state.pnlUsd = !state.pnlUsd), render());
   $('side-buy').onclick = () => ((state.side = 'buy'), renderTradeControls(), render());
   $('side-sell').onclick = () => ((state.side = 'sell'), renderTradeControls(), render());
   $('amount').oninput = () => render();
@@ -503,6 +650,7 @@ function wire() {
   $('close-settings').onclick = () => ($('sheet').hidden = true);
   $('sheet').onclick = (e) => e.target === $('sheet') && ($('sheet').hidden = true);
   $<HTMLSelectElement>('set-slip').onchange = (e) => void wallet.updateSettings({ slippageBps: Number((e.target as HTMLSelectElement).value) });
+  $<HTMLSelectElement>('set-lines').onchange = (e) => void wallet.updateSettings({ chartLines: (e.target as HTMLSelectElement).value === 'on' });
   $<HTMLSelectElement>('set-speed').onchange = (e) => void wallet.updateSettings({ speed: (e.target as HTMLSelectElement).value as Speed });
   const list = (raw: string, max: number) => raw.split(',').map((x) => parseNum(x)).filter((x): x is number => x != null && x <= max).slice(0, 5);
   $<HTMLInputElement>('set-presets').onchange = (e) => {

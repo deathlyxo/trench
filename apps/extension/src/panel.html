@@ -48,6 +48,37 @@
 
     <!-- trade -->
     <section id="trade" class="card" hidden>
+      <div class="trade-modes">
+        <button id="mode-instant" aria-pressed="true">⚡ Instant</button>
+        <button id="mode-advanced" aria-pressed="false">Advanced</button>
+      </div>
+
+      <!-- Instant Trade: every button is a market order -->
+      <div id="instant" class="instant">
+        <div class="it-head">
+          <b class="up">Buy</b><div id="it-buy-tabs" class="ptabs"></div>
+          <button id="it-edit" class="icon-sm" title="Edit presets" aria-pressed="false">✎</button>
+          <span id="it-buy-bal" class="it-bal"></span>
+        </div>
+        <div id="it-buy" class="it-btns buy"></div>
+        <div id="it-buy-meta" class="it-meta"></div>
+
+        <div class="it-head">
+          <b class="down">Sell</b><span class="muted small">%</span><div id="it-sell-tabs" class="ptabs"></div>
+          <span id="it-sell-bal" class="it-bal"></span>
+        </div>
+        <div id="it-sell" class="it-btns sell"></div>
+        <div id="it-sell-meta" class="it-meta"></div>
+
+        <div class="it-stats">
+          <div><span>Bal</span><b id="it-s-bal">–</b></div>
+          <div><span>Bought</span><b id="it-s-bought">–</b></div>
+          <div><span>Sold</span><b id="it-s-sold">–</b></div>
+          <button id="it-s-pnl-btn" title="Switch USD / native"><span>PnL</span><b id="it-s-pnl">–</b></button>
+        </div>
+      </div>
+
+      <div id="advanced" class="advanced" hidden>
       <div class="seg side">
         <button id="side-buy" class="buy" aria-pressed="true">Buy</button>
         <button id="side-sell" class="sell" aria-pressed="false">Sell</button>
@@ -75,6 +106,7 @@
       <button id="submit" class="cta buy">Buy</button>
       <div class="meta small">
         <button id="meta-slip" class="link"></button><span>·</span><button id="meta-speed" class="link"></button><span>·</span><span id="meta-bal"></span>
+      </div>
       </div>
       <p id="result" class="result small" hidden></p>
     </section>
@@ -121,6 +153,7 @@
       </label>
       <label class="field row"><span>Buy presets (<span id="set-presets-unit"></span>)</span><input id="set-presets" autocomplete="off" /></label>
       <label class="field row"><span>Sell presets (%)</span><input id="set-sell-presets" autocomplete="off" /></label>
+      <label class="field row"><span>Avg buy/sell MC lines on site charts</span><select id="set-lines"><option value="on">On</option><option value="off">Off</option></select></label>
       <p class="muted small">Speed sets the simulated network delay and priority fee. Slower orders wait longer, so the price has more time to move.</p>
 
       <div class="card-title">Danger zone</div>

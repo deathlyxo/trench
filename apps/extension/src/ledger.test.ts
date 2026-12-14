@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, emptyState, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -86,6 +86,49 @@ describe('applyTrade', () => {
     applyTrade(s, trade({ status: 'failed_slippage', cashDelta: -0.0001 }));
     expect(s.balances.bsc).toBeCloseTo(CHAINS.bsc.start - 0.0001);
     expect(s.positions).toEqual({});
+  });
+});
+
+describe('avgPrices', () => {
+  it('averages buys and sells of the current position by tokens, fees excluded', () => {
+    const s = emptyState(0);
+    // 0.99 net in for 1000 tokens at $500/BNB → $0.495; 1.98 net for 1000 → $0.99
+    applyTrade(s, trade({ ts: 10, side: 'buy', amount: 1, platformFee: 0.01, qtyDelta: 1000, cashDelta: -1.01, mcapUsd: 1e6 }));
+    applyTrade(s, trade({ ts: 11, side: 'buy', amount: 2, platformFee: 0.02, qtyDelta: 1000, cashDelta: -2.02, mcapUsd: 2e6 }));
+    applyTrade(s, trade({ ts: 12, side: 'buy', status: 'failed_slippage', amount: 5, cashDelta: -0.0001 }));
+    // a fill with no recorded market cap counts toward price but not toward the MC line
+    applyTrade(s, trade({ ts: 12, side: 'buy', amount: 0.0101, platformFee: 0.0001, qtyDelta: 10, cashDelta: -0.0101, mcapUsd: null }));
+    // sell 500 tokens: 1.2 gross (1.188 after 1% fee, minus 0.0001 network)
+    applyTrade(s, trade({ ts: 13, side: 'sell', amount: 500, qtyDelta: -500, cashDelta: 1.188 - 0.0001, platformFee: 0.012, networkFee: 0.0001, mcapUsd: 3e6 }));
+    const a = avgPrices(s, 'bsc', '0xabc');
+    expect(a.buyUsd).toBeCloseTo((0.99 + 1.98 + 0.01) * 500 / 2010);
+    expect(a.buyMcap).toBeCloseTo(1.5e6);
+    expect(a.sellUsd).toBeCloseTo((1.2 * 500) / 500);
+    expect(a.sellMcap).toBe(3e6);
+    expect([a.buys, a.sells]).toEqual([3, 1]);
+  });
+
+  it('starts fresh when a closed position is reopened', () => {
+    const s = emptyState(0);
+    applyTrade(s, trade({ ts: 1, side: 'buy', amount: 1, qtyDelta: 1000, cashDelta: -1 }));
+    applyTrade(s, trade({ ts: 2, side: 'sell', qtyDelta: -1000, cashDelta: 2 }));
+    applyTrade(s, trade({ ts: 3, side: 'buy', amount: 4, qtyDelta: 1000, cashDelta: -4 }));
+    const a = avgPrices(s, 'bsc', '0xabc');
+    expect(a.buyUsd).toBeCloseTo(4 * 500 / 1000);
+    expect(a.sellUsd).toBeNull();
+    expect(avgPrices(s, 'bsc', '0xnone').buyUsd).toBeNull();
+  });
+});
+
+describe('instant presets', () => {
+  it('scale per chain and survive migration of older saves', () => {
+    const d = emptyState(0).settings.instant;
+    expect(d.buy.solana[0].values).toEqual([0.01, 0.1, 0.5, 1]);
+    expect(d.buy.bsc[0].values).toEqual([0.0015, 0.015, 0.075, 0.15]);
+    expect(d.sell[0].values).toEqual([10, 25, 50, 100]);
+    const old = migrate({ schema: 1, settings: { speed: 'turbo' } }, 0);
+    expect(old.settings.mode).toBe('instant');
+    expect(old.settings.instant.buy.robinhood).toHaveLength(3);
   });
 });
 

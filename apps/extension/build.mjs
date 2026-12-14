@@ -29,5 +29,13 @@ const options = {
   },
 };
 
-if (watch) await (await context(options)).watch();
-else await build(options);
+// content scripts can't be ES modules: bundle them as classic scripts
+const contentOptions = { ...options, entryPoints: ['src/content.ts', 'src/chart-lines.ts'], format: 'iife' };
+
+if (watch) {
+  await (await context(options)).watch();
+  await (await context(contentOptions)).watch();
+} else {
+  await build(options);
+  await build(contentOptions);
+}

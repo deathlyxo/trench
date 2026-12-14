@@ -176,3 +176,45 @@ select, .field.row input {
 }
 .toast.ok { border-color: var(--t-up); }
 .toast.fail { border-color: var(--t-down); }
+
+/* ── trade modes ── */
+.trade-modes { display: flex; gap: var(--t-space-1); margin: calc(var(--t-space-1) * -1) 0 0; }
+.trade-modes button { height: 24px; padding: 0 var(--t-space-3); border-radius: var(--t-radius-pill); font-size: var(--t-fs-sm); color: var(--t-text-muted); font-weight: var(--t-fw-medium); }
+.trade-modes button[aria-pressed='true'] { background: var(--t-accent-soft); color: var(--t-accent); }
+.advanced { display: grid; gap: var(--t-space-3); }
+
+/* ── instant trade ── */
+.instant { display: grid; gap: var(--t-space-2); }
+.it-head { display: flex; align-items: center; gap: var(--t-space-2); margin-top: var(--t-space-1); }
+.it-head > b { font-size: var(--t-fs-lg); }
+.ptabs { display: flex; gap: 2px; }
+.ptabs button { height: 20px; padding: 0 var(--t-space-2); border-radius: var(--t-radius-sm); font-size: var(--t-fs-sm); font-weight: var(--t-fw-bold); color: var(--t-text-faint); }
+.ptabs button:hover { color: var(--t-text-muted); }
+.ptabs button[aria-pressed='true'] { color: var(--t-up); }
+.it-head.sell .ptabs button[aria-pressed='true'], #it-sell-tabs button[aria-pressed='true'] { color: var(--t-down); }
+.icon-sm { width: 22px; height: 22px; border-radius: var(--t-radius-sm); color: var(--t-text-muted); }
+.icon-sm:hover, .icon-sm[aria-pressed='true'] { color: var(--t-accent); background: var(--t-surface-2); }
+.it-bal { margin-left: auto; font-size: var(--t-fs-sm); color: var(--t-text-muted); white-space: nowrap; }
+.it-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--t-space-2); }
+.it-btns button, .it-btns input {
+  height: 32px; min-width: 0; border-radius: var(--t-radius-sm); background: var(--t-bg);
+  font-weight: var(--t-fw-bold); font-size: var(--t-fs-md); text-align: center;
+  transition: background var(--t-fast) var(--t-ease), transform var(--t-fast) var(--t-ease);
+}
+.it-btns.buy button, .it-btns.buy input { border: 1px solid var(--t-up); color: var(--t-up); }
+.it-btns.sell button, .it-btns.sell input { border: 1px solid var(--t-down); color: var(--t-down); }
+.it-btns.buy button:hover { background: var(--t-up-soft); }
+.it-btns.sell button:hover { background: var(--t-down-soft); }
+.it-btns button:active { transform: scale(0.96); }
+.it-btns button.busy { opacity: .5; cursor: progress; }
+.it-btns button:disabled { opacity: .35; cursor: not-allowed; }
+.it-btns input { outline: none; padding: 0 var(--t-space-1); }
+.it-meta { display: flex; align-items: center; gap: var(--t-space-3); font-size: var(--t-fs-sm); color: var(--t-text-muted); }
+.it-meta select { height: 22px; padding: 0 var(--t-space-1); font-size: var(--t-fs-sm); }
+.it-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--t-space-1);
+  margin-top: var(--t-space-2); padding-top: var(--t-space-3); border-top: 1px solid var(--t-border);
+}
+.it-stats > * { display: grid; gap: 1px; text-align: center; min-width: 0; }
+.it-stats span { font-size: var(--t-fs-xs); color: var(--t-text-muted); }
+.it-stats b { font-weight: var(--t-fw-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

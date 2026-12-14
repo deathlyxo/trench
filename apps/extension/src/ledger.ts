@@ -85,7 +85,44 @@ export type Settings = {
   sellPresets: number[];
   /** chain shown when no token page is open */
   homeChain: Chain;
+  /** draw average buy / sell market-cap lines on Axiom, GMGN and Padre charts */
+  chartLines: boolean;
+  /** which trade box the panel shows */
+  mode: 'instant' | 'advanced';
+  instant: InstantSettings;
 };
+
+/** One Instant Trade preset: four one-click buttons plus the slippage and speed they trade with. */
+export type InstantPreset = { values: number[]; slippageBps: number; speed: Speed };
+export type InstantSettings = {
+  /** P1–P3 buy presets per chain (native amounts differ per chain) */
+  buy: Record<Chain, InstantPreset[]>;
+  /** P1–P3 sell presets (% of the position) */
+  sell: InstantPreset[];
+  activeBuy: number;
+  activeSell: number;
+};
+
+const SOL_BUY_PRESETS = [[0.01, 0.1, 0.5, 1], [0.25, 0.5, 1, 2], [1, 2, 3, 5]];
+const PRESET_TRADING: Pick<InstantPreset, 'slippageBps' | 'speed'>[] = [
+  { slippageBps: 1500, speed: 'fast' },
+  { slippageBps: 2500, speed: 'turbo' },
+  { slippageBps: 1000, speed: 'normal' },
+];
+/** Round to 2 significant digits so scaled presets read like 0.0013, not 0.0012987. */
+const sig2 = (n: number) => Number(n.toPrecision(2));
+
+export function defaultInstant(): InstantSettings {
+  const buy = perChain((c) =>
+    SOL_BUY_PRESETS.map((vals, i) => ({
+      // scale SOL amounts by each chain's starting balance so presets mean the same share of the wallet
+      values: vals.map((v) => sig2((v * CHAINS[c].start) / CHAINS.solana.start)),
+      ...PRESET_TRADING[i],
+    })),
+  );
+  const sell = [[10, 25, 50, 100], [25, 50, 75, 100], [5, 10, 20, 50]].map((values, i) => ({ values, ...PRESET_TRADING[i] }));
+  return { buy, sell, activeBuy: 0, activeSell: 0 };
+}
 
 export type WalletState = {
   schema: number;
@@ -110,7 +147,7 @@ export function emptyState(now = Date.now()): WalletState {
     positions: {},
     trades: [],
     orders: [],
-    settings: { slippageBps: 1500, speed: 'fast', presets: perChain((c) => CHAINS[c].presets.slice()), sellPresets: [25, 50, 75, 100], homeChain: 'solana' },
+    settings: { slippageBps: 1500, speed: 'fast', presets: perChain((c) => CHAINS[c].presets.slice()), sellPresets: [25, 50, 75, 100], homeChain: 'solana', chartLines: true, mode: 'instant', instant: defaultInstant() },
   };
 }
 
@@ -124,7 +161,16 @@ export function migrate(saved: unknown, now = Date.now()): WalletState {
     ...s,
     balances: { ...d.balances, ...s.balances },
     start: { ...d.start, ...s.start },
-    settings: { ...d.settings, ...s.settings, presets: { ...d.settings.presets, ...s.settings?.presets } },
+    settings: {
+      ...d.settings,
+      ...s.settings,
+      presets: { ...d.settings.presets, ...s.settings?.presets },
+      instant: {
+        ...d.settings.instant,
+        ...s.settings?.instant,
+        buy: { ...d.settings.instant.buy, ...s.settings?.instant?.buy },
+      },
+    },
     positions: s.positions ?? {},
     trades: s.trades ?? [],
     orders: s.orders ?? [],
@@ -248,6 +294,40 @@ export function applyTrade(s: WalletState, trade: Trade, mark?: { pool: Position
   s.trades.unshift(trade);
   if (s.trades.length > 2000) s.trades.length = 2000;
   return s;
+}
+
+export type AvgPrices = { buyUsd: number | null; sellUsd: number | null; buyMcap: number | null; sellMcap: number | null; buys: number; sells: number };
+
+/**
+ * Average execution price (and market cap) of the buys and sells in the current position, weighted by tokens.
+ * "Current" = since the position was last opened, so an old closed round trip doesn't skew the lines.
+ * Fees are left out: the lines mark where on the chart the fills happened.
+ */
+export function avgPrices(s: WalletState, chain: Chain, address: string): AvgPrices {
+  const p = s.positions[posKey(chain, address)];
+  const out: AvgPrices = { buyUsd: null, sellUsd: null, buyMcap: null, sellMcap: null, buys: 0, sells: 0 };
+  if (!p) return out;
+  // market cap is averaged only over fills that recorded one, so a missing value can't drag the line down
+  let bq = 0, bUsd = 0, bMc = 0, bMq = 0, sq = 0, sUsd = 0, sMc = 0, sMq = 0;
+  for (const t of s.trades) {
+    if (t.chain !== chain || t.address !== address || t.status !== 'filled' || t.ts < p.openedAt) continue;
+    if (t.side === 'buy') {
+      const q = t.qtyDelta;
+      bq += q;
+      bUsd += (t.amount - t.platformFee) * t.nativeUsd;
+      if (t.mcapUsd) { bMc += t.mcapUsd * q; bMq += q; }
+      out.buys++;
+    } else {
+      const q = -t.qtyDelta;
+      sq += q;
+      sUsd += (t.cashDelta + t.platformFee + t.networkFee) * t.nativeUsd;
+      if (t.mcapUsd) { sMc += t.mcapUsd * q; sMq += q; }
+      out.sells++;
+    }
+  }
+  if (bq > 0) Object.assign(out, { buyUsd: bUsd / bq, buyMcap: bMq > 0 ? bMc / bMq : null });
+  if (sq > 0) Object.assign(out, { sellUsd: sUsd / sq, sellMcap: sMq > 0 ? sMc / sMq : null });
+  return out;
 }
 
 /** Should this open order fire at the given market cap? */

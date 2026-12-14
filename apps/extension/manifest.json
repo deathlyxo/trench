@@ -1,13 +1,26 @@
 {
   "manifest_version": 3,
   "name": "Trench: Memecoin Paper Trading",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Paper trade memecoins on Solana, BNB Chain and Robinhood Chain beside Axiom, GMGN and Padre (pump.fun terminal). Real prices, fake money.",
   "minimum_chrome_version": "116",
   "action": { "default_title": "Open Trench paper trading" },
   "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["sidePanel", "storage", "alarms"],
+  "content_scripts": [
+    {
+      "matches": ["https://axiom.trade/*", "https://gmgn.ai/*", "https://trade.padre.gg/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://axiom.trade/*", "https://gmgn.ai/*", "https://trade.padre.gg/*"],
+      "js": ["chart-lines.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ],
   "host_permissions": [
     "https://axiom.trade/*",
     "https://gmgn.ai/*",
