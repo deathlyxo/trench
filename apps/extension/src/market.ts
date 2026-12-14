@@ -3,6 +3,7 @@
 import { EVM_CHAINS, type Chain, type PageToken } from '@trench/shared';
 import type { MarketContext } from '../../../supabase/functions/_shared/market.ts';
 import { CHAINS, normAddress } from './chains.ts';
+import { PUMP_PROGRAM, decodePumpCurve, fromBase64, pumpCurveAddress } from './pools.ts';
 
 export type Market = {
   chain: Chain;
@@ -17,7 +18,7 @@ export type Market = {
   nativeUsd: number;
   /** true when reserves are estimated (bonding curve or fallback source), not read from the pool */
   estimated: boolean;
-  source: 'dexscreener' | 'geckoterminal';
+  source: 'dexscreener' | 'geckoterminal' | 'chain';
   context: MarketContext;
   /** when the price was last updated (API fetch or live chart tick) */
   updatedAt: number;
@@ -275,6 +276,61 @@ export async function nativeUsd(chain: Chain): Promise<number | null> {
   return hit?.usd ?? null;
 }
 
+const PUMP_SUPPLY = 1_000_000_000; // every pump.fun coin mints exactly 1B tokens
+
+async function solanaRpc(method: string, params: unknown[]): Promise<any> {
+  const res = await fetch(CHAINS.solana.rpcHttp!, {
+    method: 'POST',
+    signal: AbortSignal.timeout(5000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  if (!res.ok) throw new Error(`rpc ${res.status}`);
+  return (await res.json())?.result;
+}
+
+/**
+ * A pump.fun coin still on its bonding curve, read straight from the chain: DexScreener lists new coins only
+ * ~35-45 s after creation (measured), so this makes them tradable from the first second. The curve's address is
+ * derived from the mint (PublicNode refuses getTokenLargestAccounts) and trusted only if pump.fun's program owns it.
+ */
+export async function marketFromPumpCurve(token: string, nUsd: number | null, now = Date.now()): Promise<Market | null> {
+  if (!(nUsd && nUsd > 0)) return null;
+  const curve = await pumpCurveAddress(token);
+  const [acct, mint] = await Promise.all([
+    solanaRpc('getAccountInfo', [curve, { encoding: 'base64', commitment: 'processed' }]),
+    solanaRpc('getAccountInfo', [token, { encoding: 'jsonParsed' }]).catch(() => null),
+  ]);
+  const r = acct?.value?.owner === PUMP_PROGRAM ? decodePumpCurve(fromBase64(acct.value.data[0])) : null;
+  if (!r) return null; // not a pump.fun coin, or it finished its curve (then DexScreener has the PumpSwap pool)
+
+  const meta = Array.isArray(mint?.value?.data?.parsed?.info?.extensions)
+    ? mint.value.data.parsed.info.extensions.find((e: any) => e?.extension === 'tokenMetadata')?.state
+    : null;
+  const priceUsd = (r.solReserve / r.tokenReserve) * nUsd;
+  return {
+    chain: 'solana',
+    address: token,
+    symbol: text(meta?.symbol, 32),
+    name: text(meta?.name, 64),
+    image: '', // images.ts finds it from the same metadata
+    pool: r,
+    priceUsd,
+    nativeUsd: nUsd,
+    estimated: false,
+    source: 'chain',
+    updatedAt: now,
+    labels: [],
+    context: {
+      mcap_usd: priceUsd * PUMP_SUPPLY,
+      liq_usd: Math.max(0, 2 * (r.solReserve - PUMP_VIRTUAL_SOL) * nUsd),
+      age_s: null, chg_m5_pct: null, chg_h1_pct: null, buys_m5: null, sells_m5: null, vol_h1_usd: null,
+      dex: 'pumpfun', // so stream.ts streams this curve like any other pump.fun pool
+      pair: curve,
+    },
+  };
+}
+
 const marketCache = new Map<string, { at: number; market: Market | null }>();
 
 /** Live market for a token. `fresh` skips the 2 s cache (use it right before a fill). */
@@ -285,6 +341,8 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
   const c = CHAINS[chain];
   const [pairs, nUsd] = await Promise.all([getJson(`${DS}/tokens/v1/${c.ds}/${token}`), nativeUsd(chain)]);
   let market = marketFromPairs(chain, pairs, token, nUsd);
+  // too new for DexScreener: a pump.fun coin on its curve can be read from the chain
+  if (!market && chain === 'solana') market = await marketFromPumpCurve(normAddress(chain, token), nUsd).catch(() => null);
   if (!market) {
     try {
       market = marketFromGecko(chain, await getJson(`${GT}/networks/${c.gt}/tokens/${token}/pools?include=base_token`), token);

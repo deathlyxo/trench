@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base58, decodeAddress, decodePumpCurve, decodePumpSwapPool, decodeV2Reserves, pumpSwapReserves, tickFromReserves } from './pools.ts';
+import { base58, decodeAddress, decodePumpCurve, decodePumpSwapPool, decodeV2Reserves, pumpSwapReserves, tickFromReserves, fromBase58, pumpCurveAddress } from './pools.ts';
 import { streamKind } from './stream.ts';
 
 const WSOL = 'So11111111111111111111111111111111111111112';
@@ -75,5 +75,21 @@ describe('pool decoders', () => {
     expect(streamKind(m('bsc', 'pancakeswap', ['v2']))).toBe('v2');
     expect(streamKind(m('bsc', 'pancakeswap', ['v3']))).toBeNull();
     expect(streamKind(m('robinhood', 'uniswap', ['v2']))).toBeNull();
+  });
+});
+
+describe('pumpCurveAddress', () => {
+  // mint → bonding curve, as DexScreener reports them (pairAddress of the pumpfun pair)
+  it.each([
+    ['5PHg7DwwyPgMc4x8kWnvfLmyy5RFDY1DBDMzqQVMQG1D', 'DNbZqnkxDvKH5LzjbPMNmntVuzhEmu1AEdP3EZPRdnGw'],
+    ['HeSRqgFdkU7fejEDQZWkPnT1unyvKqy2iDuQa6gBpump', 'J6iqwLHyWuugpoFiYxf7nUkDwR6Mno4DxZH3PuVXDqcU'],
+    ['33eZfcVm3eWgmFWJRzETM2WHcD3Z6EiAXQpTxUKN2Anq', '8PLbcEuf7deZJk9w14WARUzc7bNJJ2A2qhTDWuwBgXDx'],
+  ])('derives the curve of %s', async (mint, curve) => {
+    expect(await pumpCurveAddress(mint)).toBe(curve);
+  });
+
+  it('round-trips base58', () => {
+    const a = 'HeSRqgFdkU7fejEDQZWkPnT1unyvKqy2iDuQa6gBpump';
+    expect(base58(fromBase58(a))).toBe(a);
   });
 });

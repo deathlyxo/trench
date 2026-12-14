@@ -157,9 +157,16 @@ async function detect(url: string | undefined) {
     const target = await resolvePage(page);
     if (seq !== state.detectSeq) return;
     if (!target) return showEmpty('No tradable pool found for this page on SOL, BSC or RH.');
-    const market = await fetchMarket(target.chain, target.address, true);
+    let market = await fetchMarket(target.chain, target.address, true);
+    // brand-new coins reach DexScreener ~35-45 s after creation: keep trying while this page stays open
+    while (!market) {
+      if (seq !== state.detectSeq) return;
+      showEmpty('No tradable pool for this token yet. Retrying every few seconds…');
+      await new Promise((r) => setTimeout(r, 3000));
+      if (seq !== state.detectSeq) return;
+      market = await fetchMarket(target.chain, target.address, true).catch(() => null);
+    }
     if (seq !== state.detectSeq) return;
-    if (!market) return showEmpty('No tradable pool for this token right now.');
     setMarket(market, true);
   } catch (e) {
     console.error(e);
