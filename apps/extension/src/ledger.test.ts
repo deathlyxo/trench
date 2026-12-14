@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -117,6 +117,37 @@ describe('avgPrices', () => {
     expect(a.buyUsd).toBeCloseTo(4 * 500 / 1000);
     expect(a.sellUsd).toBeNull();
     expect(avgPrices(s, 'bsc', '0xnone').buyUsd).toBeNull();
+  });
+});
+
+describe('rounds', () => {
+  it("folds a coin's buys and sells into one round trip with average entry/exit MC and P&L", () => {
+    const s = emptyState(0);
+    applyTrade(s, trade({ ts: 1, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 100_000 }));
+    applyTrade(s, trade({ ts: 2, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 300_000 }));
+    applyTrade(s, trade({ ts: 3, side: 'buy', status: 'failed_slippage', cashDelta: -0.0001 })); // ignored
+    applyTrade(s, trade({ ts: 4, side: 'sell', qtyDelta: -500, cashDelta: 0.05, mcapUsd: 400_000 }));
+    applyTrade(s, trade({ ts: 5, side: 'sell', qtyDelta: -1500, cashDelta: 0.173, mcapUsd: 600_000 }));
+    // a second round in the same coin, still open
+    applyTrade(s, trade({ ts: 9, side: 'buy', qtyDelta: 10, cashDelta: -0.2, mcapUsd: 50_000 }));
+
+    const [latest, first] = rounds(s.trades);
+    expect(first).toMatchObject({ open: false, openedAt: 1, lastAt: 5, buys: 2, sells: 2 });
+    expect(first.spent).toBeCloseTo(0.2);
+    expect(first.received).toBeCloseTo(0.223);
+    expect(first.pnl).toBeCloseTo(0.023);
+    expect(first.entryMcap).toBeCloseTo(200_000); // 1000 @ 100K + 1000 @ 300K
+    expect(first.exitMcap).toBeCloseTo(550_000); // 500 @ 400K + 1500 @ 600K
+    expect(latest).toMatchObject({ open: true, openedAt: 9, entryMcap: 50_000, exitMcap: null, sells: 0 });
+    expect(latest.spent).toBeCloseTo(0.2);
+  });
+
+  it('keeps coins apart and returns nothing for no trades', () => {
+    const s = emptyState(0);
+    applyTrade(s, trade({ ts: 1, side: 'buy', qtyDelta: 1, cashDelta: -1 }));
+    applyTrade(s, trade({ ts: 2, address: '0xdef', side: 'buy', qtyDelta: 1, cashDelta: -1 }));
+    expect(rounds(s.trades).map((r) => r.address)).toEqual(['0xdef', '0xabc']);
+    expect(rounds([])).toEqual([]);
   });
 });
 

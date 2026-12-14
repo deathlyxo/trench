@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { avgPrices, exitValue, posKey, quote, summary, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { avgPrices, exitValue, posKey, quote, rounds, summary, type Round, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
@@ -503,7 +503,7 @@ function renderList() {
     rows = Object.values(w.positions).filter((p) => p.qty > 0).sort((a, b) => b.openedAt - a.openedAt).map(positionRow);
     if (!rows.length) rows = [el('div', 'none', 'No open positions yet.')];
   } else if (state.tab === 'activity') {
-    rows = w.trades.slice(0, 100).map(tradeRow);
+    rows = rounds(w.trades).slice(0, 100).map(roundRow);
     if (!rows.length) rows = [el('div', 'none', 'Your paper trades show up here.')];
   } else {
     rows = w.orders.slice(0, 100).map(orderRow);
@@ -538,19 +538,28 @@ function positionRow(p: Position) {
   return row;
 }
 
-function tradeRow(t: Trade) {
-  const filled = t.status === 'filled';
-  const what = !filled ? 'Failed' : t.side === 'buy' ? 'Buy' : 'Sell';
-  const sub = `${what}${t.via !== 'market' ? ` · ${t.via.toUpperCase()}` : ''} · ${f.ago(t.ts)} ago`;
-  const amountText = `${t.cashDelta >= 0 ? '+' : ''}${f.amount(t.cashDelta)} ${CHAINS[t.chain].native}`;
-  const right = el('div', 'end', '', [el('b', filled ? (t.side === 'buy' ? 'down' : 'up') : 'muted', amountText)]);
-  if (t.pnl != null) {
-    const s = el('span', 'small');
-    signed(s, `P&L ${f.amount(t.pnl)} ${CHAINS[t.chain].native}`, t.pnl);
-    right.append(s);
-  } else if (!filled) right.append(el('span', 'small muted', t.status.replace('failed_', '').replace('_', ' ')));
-  const row = el('button', 'item', '', [...tokenCell(t, sub), right]);
-  row.onclick = () => openToken(t.chain, t.address);
+/** One row per round trip in a coin: P&L first, then what went in, entry → exit market cap underneath. */
+function roundRow(r: Round) {
+  const c = CHAINS[r.chain];
+  let pnl = r.pnl;
+  if (r.open) {
+    // an open round's P&L: what selling the rest would return now, plus what partial sells already brought back
+    const p = state.w!.positions[posKey(r.chain, r.address)];
+    const m = liveMarketFor(r.chain, r.address);
+    const pool = m?.pool ?? p?.lastPool;
+    const exit = p && pool ? exitValue({ ...pool, decimals: 0 }, r.chain, p.qty, state.w!.settings.speed) : 0;
+    pnl = exit + r.received - r.spent;
+  }
+  const pct = r.spent ? (pnl / r.spent) * 100 : 0;
+  const top = el('b', '');
+  signed(top, `${pnl >= 0 ? '+' : ''}${f.amount(pnl)} ${c.native} (${f.pct(pct, 0)})`, pnl);
+  const right = el('div', 'end', '', [top, el('span', 'small muted', `in ${f.amount(r.spent)} ${c.native}`)]);
+  const mcaps = r.open
+    ? `Open · entry MC ${f.usd(r.entryMcap, 2)}`
+    : `MC ${f.usd(r.entryMcap, 2)} → ${f.usd(r.exitMcap, 2)} · ${f.ago(r.lastAt)} ago`;
+  const row = el('button', 'item', '', [...tokenCell(r, mcaps), right]);
+  row.title = `${r.buys} buy${r.buys === 1 ? '' : 's'}, ${r.sells} sell${r.sells === 1 ? '' : 's'}`;
+  row.onclick = () => openToken(r.chain, r.address);
   return row;
 }
 

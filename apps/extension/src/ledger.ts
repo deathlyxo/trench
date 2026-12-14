@@ -330,6 +330,76 @@ export function avgPrices(s: WalletState, chain: Chain, address: string): AvgPri
   return out;
 }
 
+/** One round trip in a coin: from the first buy while flat until the position is fully sold again. */
+export type Round = TokenMeta & {
+  openedAt: number;
+  /** time of the last trade in the round (the closing sell, once closed) */
+  lastAt: number;
+  open: boolean;
+  /** native put in (buys, fees included) and taken out (sells, after fees) */
+  spent: number;
+  received: number;
+  /** closed: received − spent; open: realised so far on partial sells */
+  pnl: number;
+  /** token-weighted average market cap of the buys / sells */
+  entryMcap: number | null;
+  exitMcap: number | null;
+  buys: number;
+  sells: number;
+};
+
+/**
+ * Groups filled trades into round trips per coin, newest activity first. Failed transactions don't move a
+ * position, so they don't start, extend or close a round.
+ */
+export function rounds(trades: Trade[]): Round[] {
+  const open = new Map<string, Round & { qty: number; bq: number; bMc: number; sq: number; sMc: number }>();
+  const done: Round[] = [];
+  for (const t of [...trades].sort((a, b) => a.ts - b.ts)) {
+    if (t.status !== 'filled') continue;
+    const key = posKey(t.chain, t.address);
+    let r = open.get(key);
+    if (!r) {
+      if (t.side !== 'buy') continue; // a sell without a buy in the history (trimmed): nothing to pair it with
+      r = {
+        chain: t.chain, address: t.address, symbol: t.symbol, name: t.name, image: t.image,
+        openedAt: t.ts, lastAt: t.ts, open: true, spent: 0, received: 0, pnl: 0, entryMcap: null, exitMcap: null,
+        buys: 0, sells: 0, qty: 0, bq: 0, bMc: 0, sq: 0, sMc: 0,
+      };
+      open.set(key, r);
+    }
+    r.lastAt = t.ts;
+    r.image ||= t.image;
+    if (t.side === 'buy') {
+      r.qty += t.qtyDelta;
+      r.spent += -t.cashDelta;
+      r.buys++;
+      if (t.mcapUsd) { r.bMc += t.mcapUsd * t.qtyDelta; r.bq += t.qtyDelta; }
+    } else {
+      const sold = -t.qtyDelta;
+      const before = r.qty;
+      r.qty -= sold;
+      r.received += t.cashDelta;
+      r.pnl += t.pnl ?? 0;
+      r.sells++;
+      if (t.mcapUsd) { r.sMc += t.mcapUsd * sold; r.sq += sold; }
+      // same closing rule as applyTrade
+      if (sold / before >= 0.999999 || r.qty <= before * 1e-9) {
+        open.delete(key);
+        r.open = false;
+        r.pnl = r.received - r.spent;
+        done.push(finish(r));
+      }
+    }
+  }
+  return [...done, ...[...open.values()].map(finish)].sort((a, b) => b.lastAt - a.lastAt);
+
+  function finish(r: Round & { bq: number; bMc: number; sq: number; sMc: number }): Round {
+    const { qty: _q, bq, bMc, sq, sMc, ...out } = r as Round & { qty: number; bq: number; bMc: number; sq: number; sMc: number };
+    return { ...out, entryMcap: bq > 0 ? bMc / bq : null, exitMcap: sq > 0 ? sMc / sq : null };
+  }
+}
+
 /** Should this open order fire at the given market cap? */
 export const orderHit = (o: Order, mcapUsd: number | null) =>
   o.status === 'open' && mcapUsd != null && (o.dir === 'below' ? mcapUsd <= o.targetMcap : mcapUsd >= o.targetMcap);
