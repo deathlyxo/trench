@@ -209,8 +209,8 @@ export type Tick = {
   pool?: { solReserve: number; tokenReserve: number };
 };
 const ticks = new Map<string, Tick>();
-/** chart ticks expire fast; chain ticks are the pool's actual state, valid until the next swap (re-checked by 2 min) */
-const TICK_TTL = { chart: 15_000, chain: 120_000 };
+/** chart ticks arrive at least every 5 s while the site is open; chain ticks are the pool's state until the next swap */
+const TICK_TTL = { chart: 12_000, chain: 120_000 };
 
 export function applyTick(chain: Chain, address: string, t: Tick) {
   const key = `${chain}:${normAddress(chain, address)}`;
@@ -228,8 +228,8 @@ export function applyTick(chain: Chain, address: string, t: Tick) {
 export function withLive(m: Market, now = Date.now()): Market {
   const t = ticks.get(`${m.chain}:${m.address}`);
   if (!t || now - t.ts > TICK_TTL[t.source] || !(t.priceUsd > 0) || !(m.priceUsd > 0)) return m;
-  // a chart tick only beats API data fetched before it; a chain tick always beats the API, which lags the chain
-  if (t.source === 'chart' && t.ts <= m.updatedAt) return m;
+  // Any live tick within its TTL beats API data, even API data fetched after it: the API lags the chain and the
+  // site's chart by seconds, so letting a later fetch win made the market cap snap back and the LIVE badge flicker.
   const s = Math.sqrt(t.priceUsd / m.priceUsd);
   return {
     ...m,

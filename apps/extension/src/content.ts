@@ -70,4 +70,4 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 void loadWallet().then(sync);
-setInterval(() => void sync(), 1500);
+setInterval(() => void sync(), 1000);

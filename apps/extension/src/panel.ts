@@ -8,7 +8,7 @@ import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
 import { avgPrices, exitValue, posKey, quote, rounds, summary, type Round, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
-import { LiveStreams } from './stream.ts';
+import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
 import * as wallet from './wallet.ts';
 
@@ -28,9 +28,8 @@ const state = {
   detectSeq: 0,
   windowId: -1,
   native: {} as Partial<Record<Chain, number>>,
-  /** Instant Trade: editing presets, PnL shown in USD (else native) */
+  /** Instant Trade: editing presets */
   editPresets: false,
-  pnlUsd: true,
 };
 
 const SITE_NAMES: Record<string, string> = { axiom: 'Axiom', gmgn: 'GMGN', padre: 'Padre', dexscreener: 'DexScreener' };
@@ -55,6 +54,20 @@ function signed(node: HTMLElement, text: string, value: number | null | undefine
   node.classList.toggle('up', (value ?? 0) > 0);
   node.classList.toggle('down', (value ?? 0) < 0);
 }
+// ── money: one unit for the whole panel (settings.unit), switched by clicking any value marked .money ──
+const usdMode = () => state.w?.settings.unit !== 'native';
+/** A native amount in the panel's unit. nUsd converts to USD; chain names the coin. */
+function money(native: number, chain: Chain, nUsd: number, signedOut = false): string {
+  if (usdMode()) return signedOut ? f.usdSigned(native * nUsd) : f.usd(native * nUsd, 2);
+  return `${signedOut && native > 0 ? '+' : ''}${f.amount(native)} ${CHAINS[chain].native}`;
+}
+/** Marks an element as a money value: clickable to switch SOL/ETH ↔ USD. */
+function asMoney<T extends HTMLElement>(e: T): T {
+  e.classList.add('money');
+  e.title = usdMode() ? 'Click to show in SOL / BNB / ETH' : 'Click to show in USD';
+  return e;
+}
+
 function avatar(target: HTMLElement, symbol: string, image: string) {
   target.replaceChildren();
   if (image) {
@@ -421,7 +434,7 @@ function renderInstantStats(m: Market) {
   const p = w.positions[posKey(m.chain, m.address)];
   $('it-buy-bal').textContent = `${f.amount(w.balances[m.chain])} ${c.native}`;
   const worth = p && p.qty > 0 ? exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed) : 0;
-  $('it-sell-bal').textContent = `Holding ${f.usd(worth * m.nativeUsd, 2)}`;
+  asMoney($('it-sell-bal')).textContent = `Holding ${money(worth, m.chain, m.nativeUsd)}`;
   if (!p) {
     for (const id of ['it-s-bal', 'it-s-bought', 'it-s-sold', 'it-s-pnl']) signed($(id), '–', 0);
     return;
@@ -430,11 +443,12 @@ function renderInstantStats(m: Market) {
   const pnl = p.realised + (p.qty > 0 ? exit - p.cost : 0);
   const pct = p.bought ? (pnl / p.bought) * 100 : 0;
   // what the holding is worth now (after selling it all, fees and impact included), not a token count
-  const money = (n: number) => (state.pnlUsd ? f.usd(n * m.nativeUsd, 2) : `${f.amount(n)} ${c.native}`);
-  $('it-s-bal').textContent = money(p.qty > 0 ? exit : 0);
-  $('it-s-bought').textContent = money(p.bought);
-  $('it-s-sold').textContent = money(p.sold);
-  signed($('it-s-pnl'), `${state.pnlUsd ? f.usdSigned(pnl * m.nativeUsd) : `${pnl >= 0 ? '+' : ''}${f.amount(pnl)}`} (${f.pct(pct, 0)})`, pnl);
+  const cash = (n: number) => money(n, m.chain, m.nativeUsd);
+  $('it-s-bal').textContent = cash(p.qty > 0 ? exit : 0);
+  $('it-s-bought').textContent = cash(p.bought);
+  $('it-s-sold').textContent = cash(p.sold);
+  signed($('it-s-pnl'), `${money(pnl, m.chain, m.nativeUsd, true)} (${f.pct(pct, 0)})`, pnl);
+  for (const id of ['it-s-bal', 'it-s-bought', 'it-s-sold', 'it-s-pnl']) asMoney($(id));
 }
 
 /** One click, one market order, with the clicked preset's slippage and speed. */
@@ -468,13 +482,13 @@ function renderPosition(m: Market) {
   const pnl = p.qty > 0 ? exit - p.cost : 0;
   const supply = m.priceUsd > 0 && m.context.mcap_usd ? m.context.mcap_usd / m.priceUsd : 0;
   const entryMc = p.qty > 0 && supply ? ((p.cost * m.nativeUsd) / p.qty) * supply : null;
-  $('p-value').textContent = p.qty > 0 ? `${f.usd(exit * m.nativeUsd, 2)} · ${f.amount(exit)} ${c.native}` : '–';
+  asMoney($('p-value')).textContent = p.qty > 0 ? money(exit, m.chain, m.nativeUsd) : '–';
   $('p-mcap').textContent = f.usd(m.context.mcap_usd, 2);
-  signed($('p-pnl'), p.qty > 0 ? `${f.usdSigned(pnl * m.nativeUsd)} (${f.pct(p.cost ? (pnl / p.cost) * 100 : 0)})` : '–', pnl);
-  signed($('p-real'), f.usdSigned(p.realised * m.nativeUsd), p.realised);
+  signed(asMoney($('p-pnl')), p.qty > 0 ? `${money(pnl, m.chain, m.nativeUsd, true)} (${f.pct(p.cost ? (pnl / p.cost) * 100 : 0)})` : '–', pnl);
+  signed(asMoney($('p-real')), money(p.realised, m.chain, m.nativeUsd, true), p.realised);
   const avg = avgPrices(state.w!, m.chain, m.address);
   $('p-entry').textContent = avg.buyMcap ? f.usd(avg.buyMcap, 2) : entryMc ? f.usd(entryMc, 2) : '–';
-  $('p-cost').textContent = `${f.amount(p.cost)} ${c.native}`;
+  asMoney($('p-cost')).textContent = money(p.cost, m.chain, m.nativeUsd);
 }
 
 function renderSummary() {
@@ -485,11 +499,18 @@ function renderSummary() {
   const cell = (label: string, value: string, v: number | null, cls = '') => {
     const b = el('b', '', value);
     if (v != null) signed(b, value, v);
+    if (label !== 'Win rate') asMoney(b);
     return el('div', cls, '', [el('span', '', label), b]);
   };
+  // the portfolio spans chains: in coin mode it's shown in the coin of the chain you're on
+  const c = activeChain();
+  const n = state.native[c] ?? 0;
+  const inCoin = !usdMode() && n > 0;
+  const total = inCoin ? money(s.valueUsd / n, c, n) : f.usd(s.valueUsd, 2);
+  const pnl = inCoin ? money(s.pnlUsd / n, c, n, true) : f.usdSigned(s.pnlUsd);
   $('summary').replaceChildren(
-    cell('Paper portfolio', f.usd(s.valueUsd, 2), null, 'total'),
-    cell('Total P&L', f.usdSigned(s.pnlUsd), s.pnlUsd),
+    cell('Paper portfolio', total, null, 'total'),
+    cell('Total P&L', pnl, s.pnlUsd),
     cell('Win rate', s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}% (${s.closed})`, null),
   );
 }
@@ -528,9 +549,9 @@ function positionRow(p: Position) {
   const pnl = exit - p.cost;
   const row = el('button', 'item', '', [
     ...tokenCell(p, `MC ${f.usd(mcap, 2)} · entry ${f.usd(avgPrices(state.w!, p.chain, p.address).buyMcap, 2)}`),
-    el('div', 'end', '', [el('b', '', f.usd(exit * n, 2)), (() => {
-      const s = el('span', 'small');
-      signed(s, `${f.usdSigned(pnl * n)} ${f.pct(p.cost ? (pnl / p.cost) * 100 : 0, 0)}`, pnl);
+    el('div', 'end', '', [asMoney(el('b', '', money(exit, p.chain, n))), (() => {
+      const s = asMoney(el('span', 'small'));
+      signed(s, `${money(pnl, p.chain, n, true)} ${f.pct(p.cost ? (pnl / p.cost) * 100 : 0, 0)}`, pnl);
       return s;
     })()]),
   ]);
@@ -551,9 +572,10 @@ function roundRow(r: Round) {
     pnl = exit + r.received - r.spent;
   }
   const pct = r.spent ? (pnl / r.spent) * 100 : 0;
-  const top = el('b', '');
-  signed(top, `${pnl >= 0 ? '+' : ''}${f.amount(pnl)} ${c.native} (${f.pct(pct, 0)})`, pnl);
-  const right = el('div', 'end', '', [top, el('span', 'small muted', `in ${f.amount(r.spent)} ${c.native}`)]);
+  const n = state.native[r.chain] ?? liveMarketFor(r.chain, r.address)?.nativeUsd ?? 0;
+  const top = asMoney(el('b', ''));
+  signed(top, `${money(pnl, r.chain, n, true)} (${f.pct(pct, 0)})`, pnl);
+  const right = el('div', 'end', '', [top, asMoney(el('span', 'small muted', `in ${money(r.spent, r.chain, n)}`))]);
   const mcaps = r.open
     ? `Open · entry MC ${f.usd(r.entryMcap, 2)}`
     : `MC ${f.usd(r.entryMcap, 2)} → ${f.usd(r.exitMcap, 2)} · ${f.ago(r.lastAt)} ago`;
@@ -653,6 +675,17 @@ function renderSheet() {
 }
 
 function wire() {
+  // click any money value to switch the whole panel between the chain's coin and USD (capture: before a row's own click)
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (!(e.target as HTMLElement).closest?.('.money')) return;
+      e.stopPropagation();
+      e.preventDefault();
+      void wallet.updateSettings({ unit: usdMode() ? 'native' : 'usd' });
+    },
+    true,
+  );
   const setMode = (mode: 'instant' | 'advanced') => void wallet.updateSettings({ mode });
   $('mode-instant').onclick = () => setMode('instant');
   $('mode-advanced').onclick = () => setMode('advanced');
@@ -661,7 +694,6 @@ function wire() {
     (document.activeElement as HTMLElement | null)?.blur();
     renderTradeControls();
   };
-  $('it-s-pnl-btn').onclick = () => ((state.pnlUsd = !state.pnlUsd), render());
   $('side-buy').onclick = () => ((state.side = 'buy'), renderTradeControls(), render());
   $('side-sell').onclick = () => ((state.side = 'sell'), renderTradeControls(), render());
   $('amount').oninput = () => render();
@@ -750,6 +782,28 @@ async function syncStreams() {
   streams.sync(list);
 }
 
+/** Open positions with no free chain stream (Raydium, Meteora, Pancake v3, Robinhood…): re-read the API every 3 s. */
+let polling = false;
+async function pollUnstreamed() {
+  if (polling) return;
+  polling = true;
+  try {
+    const open = Object.values(state.w?.positions ?? {}).filter((p) => {
+      if (!(p.qty > 0)) return false;
+      const m = streamMarkets.get(`${p.chain}:${p.address}`);
+      return !m || !streamKind(m);
+    });
+    if (!open.length) return;
+    const markets = await fetchMarkets(open);
+    for (const [k, m] of markets) streamMarkets.set(k, m);
+    if (markets.size) renderSoon();
+  } catch {
+    /* next round */
+  } finally {
+    polling = false;
+  }
+}
+
 async function init() {
   wire();
   state.w = await wallet.load();
@@ -786,7 +840,8 @@ async function init() {
   await detect(tab?.url);
 
   const visible = () => !document.hidden;
-  setInterval(() => visible() && void refreshMarket(), 4000);
+  setInterval(() => visible() && void refreshMarket(), 3000);
+  setInterval(() => visible() && void pollUnstreamed(), 3000);
   setInterval(() => visible() && void wallet.checkOrders().catch(console.error), 5000);
   // positions that stream live only need an occasional API mark (stored, for the background and HQ sync)
   setInterval(() => visible() && void wallet.markPositions().catch(console.error), 15000);

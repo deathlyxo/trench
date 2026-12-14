@@ -6,7 +6,7 @@ import { CHART_TICK_MESSAGE, LINES_MESSAGE, chartUnits, toChartValue, type Chart
 type Shape = { id: string; key: string };
 type ChartApi = {
   symbol(): string;
-  exportData(o: Record<string, unknown>): Promise<{ data: ArrayLike<number>[] }>;
+  exportData(o: Record<string, unknown>): Promise<{ schema: { type?: string; plotTitle?: string; sourceType?: string }[]; data: ArrayLike<number>[] }>;
   createShape(point: { time: number; price: number }, options: Record<string, unknown>): Promise<string> | string;
   removeEntity(id: string): void;
   getShapeById(id: string): unknown;
@@ -51,7 +51,8 @@ async function place(chart: ChartApi, value: number, label: string, color: strin
       disableSave: true,
       disableUndo: true,
       text: label,
-      overrides: { linecolor: color, linewidth: 1, linestyle: 2, showLabel: true, textcolor: color, horzLabelsAlign: 'left', vertLabelsAlign: 'bottom', fontsize: 11, bold: true },
+      // showPrice off: the axis tag would show the chart's own units (a price on a price chart) next to our MC label
+      overrides: { linecolor: color, linewidth: 1, linestyle: 2, showLabel: true, showPrice: false, textcolor: color, horzLabelsAlign: 'left', vertLabelsAlign: 'bottom', fontsize: 11, bold: true },
     },
   );
   return id ? { id: String(id), key } : undefined;
@@ -107,7 +108,7 @@ window.addEventListener('message', (ev) => {
 });
 
 // charts load late and are rebuilt when the user switches price/mcap, interval or token: keep the lines in place
-setInterval(() => void apply(), 2000);
+setInterval(() => void apply(), 1000);
 
 // Live feed: the site streams its chart over its own websocket, so the newest candle close is the freshest price we
 // can get. Read it about once a second and hand it to the content script (only the number leaves this script).
@@ -123,7 +124,9 @@ async function readTick() {
     const now = Math.floor(Date.now() / 1000);
     const out = await chart.exportData({ includeTime: true, includeSeries: true, from: now - 600 });
     const row = out.data[out.data.length - 1];
-    const close = row ? Number(row[4]) : NaN; // time, open, high, low, close, volume
+    // find the main series' close by name: extra series (volume, overlays) can shift the columns
+    const col = out.schema.findIndex((s) => s.type === 'value' && s.plotTitle === 'close');
+    const close = row ? Number(row[col >= 0 ? col : 4]) : NaN;
     if (!(close > 0)) return;
     // send on change, and at least every 5 s so the panel knows the feed is alive
     if (close === lastClose && Date.now() - lastSent < 5000) return;
@@ -137,4 +140,4 @@ async function readTick() {
     reading = false;
   }
 }
-setInterval(() => void readTick(), 1000);
+setInterval(() => void readTick(), 500);

@@ -85,6 +85,8 @@ export type Settings = {
   sellPresets: number[];
   /** chain shown when no token page is open */
   homeChain: Chain;
+  /** money shown in the chain's coin (SOL, BNB, ETH) or in USD; click any value in the panel to switch */
+  unit: 'native' | 'usd';
   /** draw average buy / sell market-cap lines on Axiom, GMGN and Padre charts */
   chartLines: boolean;
   /** which trade box the panel shows */
@@ -147,7 +149,7 @@ export function emptyState(now = Date.now()): WalletState {
     positions: {},
     trades: [],
     orders: [],
-    settings: { slippageBps: 1500, speed: 'fast', presets: perChain((c) => CHAINS[c].presets.slice()), sellPresets: [25, 50, 75, 100], homeChain: 'solana', chartLines: true, mode: 'instant', instant: defaultInstant() },
+    settings: { slippageBps: 1500, speed: 'fast', presets: perChain((c) => CHAINS[c].presets.slice()), sellPresets: [25, 50, 75, 100], homeChain: 'solana', unit: 'usd', chartLines: true, mode: 'instant', instant: defaultInstant() },
   };
 }
 

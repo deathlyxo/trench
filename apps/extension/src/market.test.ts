@@ -97,8 +97,8 @@ describe('withLive', () => {
     expect(live.pool.solReserve).toBeCloseTo(2 * 1.1);
     expect(live.pool.tokenReserve).toBeCloseTo(1_000_000 / 1.1);
     expect(live.pool.solReserve * live.pool.tokenReserve).toBeCloseTo(2 * 1_000_000); // k unchanged
-    expect(withLive(m, 1500 + 16_000)).toBe(m); // stale tick is ignored
-    expect(withLive({ ...m, updatedAt: 1600 }, 2000).live).toBeUndefined(); // API data newer than a chart tick wins
+    expect(withLive(m, 1500 + 13_000)).toBe(m); // stale tick is ignored
+    expect(withLive({ ...m, updatedAt: 1600 }, 2000).live).toBe('chart'); // a later API fetch doesn't knock out a live tick
     // a chain tick carries exact reserves and beats later API reads (the API lags the chain)
     applyTick('bsc', TOKEN, { mcapUsd: 1_100_000, priceUsd: 0.0011, ts: 1700, source: 'chain', pool: { solReserve: 2.2, tokenReserve: 1_000_000 } });
     const chain = withLive({ ...m, updatedAt: 5000 }, 6000);
