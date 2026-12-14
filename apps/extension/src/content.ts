@@ -4,7 +4,7 @@
 import { parsePageUrl } from '@trench/shared';
 import { avgPrices, migrate, type WalletState } from './ledger.ts';
 import { fetchMarket, resolvePage, type Market } from './market.ts';
-import { CHART_TICK_MESSAGE, LINES_MESSAGE, LIVE_TICK, tickFromClose, type ChartTickMessage, type LinesMessage, type LiveTick } from './lines-protocol.ts';
+import { CHART_TICK_MESSAGE, LINES_MESSAGE, LIVE_TICK, OPEN_PANEL, tickFromClose, type ChartTickMessage, type LinesMessage, type LiveTick } from './lines-protocol.ts';
 
 const KEY = 'trench.paper';
 let url = '';
@@ -68,6 +68,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
     post();
   }
 });
+
+// Chrome opens a side panel only right after a user gesture: the first click or key press on the page opens it.
+// Once per page load, so closing the panel isn't undone by the next click.
+const openPanel = () => chrome.runtime.sendMessage({ type: OPEN_PANEL }).catch(() => {});
+window.addEventListener('pointerdown', openPanel, { once: true, capture: true });
+window.addEventListener('keydown', openPanel, { once: true, capture: true });
 
 void loadWallet().then(sync);
 setInterval(() => void sync(), 1000);

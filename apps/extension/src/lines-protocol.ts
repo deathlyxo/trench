@@ -52,3 +52,6 @@ export function tickFromClose(
   if (!named && (mcapUsd > api.mcapUsd * 3 || mcapUsd < api.mcapUsd / 3)) return null;
   return { mcapUsd, priceUsd: mcapUsd / supply };
 }
+
+/** content.ts → background: the user clicked or typed on a trading page, so the side panel may be opened. */
+export const OPEN_PANEL = 'trench-open-panel';

@@ -1,13 +1,34 @@
 // Opens the side panel from the toolbar icon, and fills limit / take-profit / stop-loss orders while the
 // panel is closed (Chrome's minimum alarm period is 30 s; the open panel checks every few seconds).
 import type { Chain } from '@trench/shared';
-import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
+import { LIVE_TICK, OPEN_PANEL, type LiveTick } from './lines-protocol.ts';
 import { applyTick } from './market.ts';
 import { checkOrders, markPositions } from './wallet.ts';
 
 const ALARM = 'trench-orders';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+
+// The panel exists only in tabs on a trading site: off by default, switched on per tab. Leaving the site hides it,
+// coming back shows it again. Tab URLs are readable here only for host-permitted sites, which is all we need.
+const TRADING = /^https:\/\/(axiom\.trade|gmgn\.ai|trade\.padre\.gg)(\/|$)/;
+
+const syncTab = (tabId: number, url?: string) =>
+  chrome.sidePanel.setOptions({ tabId, path: 'panel.html', enabled: TRADING.test(url ?? '') }).catch(() => {});
+
+void chrome.sidePanel.setOptions({ enabled: false }).catch(console.error);
+void chrome.tabs.query({}).then((tabs) => tabs.forEach((t) => t.id != null && syncTab(t.id, t.url)));
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.url || info.status === 'loading') void syncTab(tabId, tab.url);
+});
+
+// Chrome opens a side panel only right after a click or key press: content.ts reports the first one on a trading
+// page, once per tab, and the panel opens. open() must run before any await to keep that user gesture.
+chrome.runtime.onMessage.addListener((msg: { type?: string }, sender) => {
+  const tabId = sender.tab?.id;
+  if (msg?.type !== OPEN_PANEL || tabId == null || !TRADING.test(sender.tab?.url ?? '')) return;
+  chrome.sidePanel.open({ tabId }).catch(() => {});
+});
 
 // Service workers restart often; make sure the alarm exists every time this one wakes.
 void chrome.alarms.get(ALARM).then(async (a) => {
