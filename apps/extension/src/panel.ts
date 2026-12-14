@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { avgPrices, exitValue, posKey, quote, rounds, summary, type Round, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { BREAKEVEN, avgPrices, exitValue, posKey, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
@@ -37,7 +37,7 @@ const SPEED_NAMES: Record<Speed, string> = { normal: 'Normal', fast: 'Fast', tur
 const STATUS_TEXT: Record<string, string> = {
   failed_slippage: 'Price moved past your slippage while the order was in flight. Network fee charged, like on chain.',
   failed_pool_cap: "Too big for this pool: a position can't exceed 10% of the pool's tokens. Nothing charged.",
-  failed_no_liquidity: 'No live pool price right now. Nothing charged.',
+  failed_no_liquidity: "Couldn't get a price for this pool. Nothing charged.",
 };
 
 // ── tiny DOM helpers (text only) ────────────────────────────────────────────
@@ -108,7 +108,7 @@ async function detect(url: string | undefined) {
   try {
     const target = await resolvePage(page);
     if (seq !== state.detectSeq) return;
-    if (!target) return showEmpty('No tradable pool found for this page on Solana, BNB Chain or Robinhood Chain.');
+    if (!target) return showEmpty('No tradable pool found for this page on SOL, BSC or RH.');
     const market = await fetchMarket(target.chain, target.address, true);
     if (seq !== state.detectSeq) return;
     if (!market) return showEmpty('No tradable pool for this token right now.');
@@ -491,27 +491,52 @@ function renderPosition(m: Market) {
   asMoney($('p-cost')).textContent = money(p.cost, m.chain, m.nativeUsd);
 }
 
+const livePool: LivePool = (p) => {
+  const m = liveMarketFor(p.chain, p.address);
+  return m ? { pool: m.pool, nativeUsd: m.nativeUsd } : undefined;
+};
+
 function renderSummary() {
-  const s = summary(state.w!, state.native, (p) => {
-    const m = liveMarketFor(p.chain, p.address);
-    return m ? { pool: m.pool, nativeUsd: m.nativeUsd } : undefined;
-  });
-  const cell = (label: string, value: string, v: number | null, cls = '') => {
+  const cell = (label: string, value: string, v: number | null, cls = '', title = '') => {
     const b = el('b', '', value);
     if (v != null) signed(b, value, v);
     if (label !== 'Win rate') asMoney(b);
-    return el('div', cls, '', [el('span', '', label), b]);
+    const d = el('div', cls, '', [el('span', '', label), b]);
+    if (title) d.title = title;
+    return d;
   };
-  // the portfolio spans chains: in coin mode it's shown in the coin of the chain you're on
+  // the chain you're on; every chain together is in the wallet sheet (click the balance, top right)
   const c = activeChain();
+  const s = summary(state.w!, state.native, livePool, c);
   const n = state.native[c] ?? 0;
   const inCoin = !usdMode() && n > 0;
   const total = inCoin ? money(s.valueUsd / n, c, n) : f.usd(s.valueUsd, 2);
   const pnl = inCoin ? money(s.pnlUsd / n, c, n, true) : f.usdSigned(s.pnlUsd);
   $('summary').replaceChildren(
-    cell('Paper portfolio', total, null, 'total'),
-    cell('Total P&L', pnl, s.pnlUsd),
-    cell('Win rate', s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}% (${s.closed})`, null),
+    cell(`${CHAINS[c].short} portfolio`, total, null, 'total'),
+    cell('P&L', pnl, s.pnlUsd),
+    cell(
+      'Win rate',
+      s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}%`,
+      null,
+      '',
+      `${s.wins} wins · ${s.losses} losses · ${s.breakeven} breakeven (within ±${BREAKEVEN * 100}%)`,
+    ),
+  );
+  renderAllChains();
+}
+
+/** Every chain added up, in USD (they have different coins). Shown in the wallet sheet. */
+function renderAllChains() {
+  const s = summary(state.w!, state.native, livePool);
+  const box = $('all-chains');
+  const b = el('b', '', f.usd(s.valueUsd, 2));
+  const p = el('b', '', '');
+  signed(p, f.usdSigned(s.pnlUsd), s.pnlUsd);
+  box.replaceChildren(
+    el('div', '', '', [el('span', '', 'All chains'), b]),
+    el('div', '', '', [el('span', '', 'P&L'), p]),
+    el('div', '', '', [el('span', '', 'Win rate'), el('b', '', s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}%`)]),
   );
 }
 

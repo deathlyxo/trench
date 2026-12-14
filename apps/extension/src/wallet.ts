@@ -7,7 +7,7 @@ import {
   applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill,
   type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
 } from './ledger.ts';
-import { fetchMarket, fetchMarkets, type Market } from './market.ts';
+import { fetchMarket, fetchMarkets, withLive, type Market } from './market.ts';
 
 const KEY = 'trench.paper';
 
@@ -64,7 +64,8 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
 
   const latency = latencyMs(speed);
   await sleep(latency);
-  const live = (await fetchMarket(ref.chain, ref.address, true).catch(() => null)) ?? null;
+  // the API can be slow or rate-limited: then fill at the newest price we already have (live ticks laid over the quote)
+  const live = (await fetchMarket(ref.chain, ref.address, true).catch(() => null)) ?? withLive(ref);
 
   return mutate((s) => {
     // the balance or position may have changed while the order was in flight (another fill, the background)

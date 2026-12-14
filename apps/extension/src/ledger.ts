@@ -406,20 +406,38 @@ export function rounds(trades: Trade[]): Round[] {
 export const orderHit = (o: Order, mcapUsd: number | null) =>
   o.status === 'open' && mcapUsd != null && (o.dir === 'below' ? mcapUsd <= o.targetMcap : mcapUsd >= o.targetMcap);
 
-export type Summary = { valueUsd: number; startUsd: number; pnlUsd: number; openUsd: number; realisedUsd: number; winRate: number | null; closed: number };
+export type Summary = {
+  valueUsd: number; startUsd: number; pnlUsd: number; openUsd: number; realisedUsd: number;
+  /** wins / (wins + losses); closed rounds within ±BREAKEVEN count as breakeven and as neither */
+  winRate: number | null; closed: number; wins: number; losses: number; breakeven: number;
+};
+
+/** A closed round within ±5% of what was put in is breakeven, not a win or a loss. */
+export const BREAKEVEN = 0.05;
 
 /** Portfolio totals in USD at the given native prices. Open positions are valued at what selling them would return. */
 /** A position's live pool, when one is streaming (falls back to the position's last stored mark). */
 export type LivePool = (p: Position) => { pool: { solReserve: number; tokenReserve: number }; nativeUsd: number } | undefined;
 
-export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>>, live?: LivePool): Summary {
-  let valueUsd = 0, startUsd = 0, openUsd = 0, realisedUsd = 0, wins = 0, closed = 0;
+/** Portfolio totals for one chain, or every chain when `only` is left out. */
+export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>>, live?: LivePool, only?: Chain): Summary {
+  let valueUsd = 0, startUsd = 0, openUsd = 0, realisedUsd = 0, wins = 0, losses = 0, breakeven = 0;
   for (const c of CHAIN_IDS) {
+    if (only && c !== only) continue;
     const n = nativeUsd[c] ?? 0;
     valueUsd += s.balances[c] * n;
     startUsd += s.start[c] * n;
   }
+  for (const r of rounds(s.trades)) {
+    if (r.open || (only && r.chain !== only) || !(r.spent > 0)) continue;
+    const ret = r.pnl / r.spent;
+    // ±5% inclusive; the epsilon keeps float noise (1.05 - 1 = 0.0500…04) on the breakeven side
+    if (Math.abs(ret) <= BREAKEVEN + 1e-9) breakeven++;
+    else if (ret > 0) wins++;
+    else losses++;
+  }
   for (const p of Object.values(s.positions)) {
+    if (only && p.chain !== only) continue;
     const l = p.qty > 0 ? live?.(p) : undefined;
     const n = l?.nativeUsd ?? nativeUsd[p.chain] ?? p.lastNativeUsd ?? 0;
     realisedUsd += p.realised * n;
@@ -428,10 +446,11 @@ export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>
       const exit = pool ? exitValue({ ...pool, decimals: 0 }, p.chain, p.qty, s.settings.speed) : 0;
       valueUsd += exit * n;
       openUsd += (exit - p.cost) * n;
-    } else if (p.sells > 0) {
-      closed++;
-      if (p.realised > 0) wins++;
     }
   }
-  return { valueUsd, startUsd, pnlUsd: valueUsd - startUsd, openUsd, realisedUsd, winRate: closed ? wins / closed : null, closed };
+  const decided = wins + losses;
+  return {
+    valueUsd, startUsd, pnlUsd: valueUsd - startUsd, openUsd, realisedUsd,
+    winRate: decided ? wins / decided : null, closed: decided + breakeven, wins, losses, breakeven,
+  };
 }

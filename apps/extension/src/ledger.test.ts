@@ -201,4 +201,19 @@ describe('orders, migration and summary', () => {
     expect(sum.openUsd).toBeCloseTo((exit - 1) * 500);
     expect(sum.winRate).toBeNull();
   });
+
+  it('counts closed rounds within ±5% as breakeven, and can total one chain only', () => {
+    const s = emptyState(0);
+    const round = (address: string, back: number, chain: 'bsc' | 'solana' = 'bsc') => [
+      trade({ chain, address, id: `${address}-b`, ts: 1, side: 'buy', qtyDelta: 100, cashDelta: -1 }),
+      trade({ chain, address, id: `${address}-s`, ts: 2, side: 'sell', qtyDelta: -100, cashDelta: back }),
+    ];
+    s.trades = [...round('0xw', 1.2), ...round('0xe', 0.97), ...round('0xe2', 1.05), ...round('0xl', 0.7), ...round('sol1', 2, 'solana')];
+    const bsc = summary(s, { solana: 100, bsc: 500, robinhood: 2000 }, undefined, 'bsc');
+    expect([bsc.wins, bsc.losses, bsc.breakeven]).toEqual([1, 1, 2]);
+    expect(bsc.winRate).toBe(0.5);
+    expect(bsc.valueUsd).toBeCloseTo(s.balances.bsc * 500);
+    const all = summary(s, { solana: 100, bsc: 500, robinhood: 2000 });
+    expect([all.wins, all.losses, all.breakeven]).toEqual([2, 1, 2]);
+  });
 });
