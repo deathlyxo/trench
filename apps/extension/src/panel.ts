@@ -11,6 +11,8 @@ import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive,
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
 import * as wallet from './wallet.ts';
+import * as images from './images.ts';
+import { viaGateway } from './images.ts';
 
 type Mode = 'market' | 'limit' | 'tp' | 'sl';
 type Tab = 'positions' | 'activity' | 'orders';
@@ -68,16 +70,34 @@ function asMoney<T extends HTMLElement>(e: T): T {
   return e;
 }
 
-function avatar(target: HTMLElement, symbol: string, image: string) {
-  target.replaceChildren();
-  if (image) {
+function avatar(target: HTMLElement, t: { chain: Chain; address: string; symbol: string; image: string }) {
+  const key = `${t.chain}:${t.address}`;
+  const initials = () => target.replaceChildren(document.createTextNode(t.symbol.slice(0, 2).toUpperCase() || '?'));
+  const show = (url: string) => {
+    // renders run on every live tick: keep the same <img> so a large picture can finish loading
+    if (target.dataset.key === key && target.dataset.src === url && target.firstElementChild) return;
+    target.dataset.key = key;
+    target.dataset.src = url;
     const img = el('img');
     img.alt = '';
     img.referrerPolicy = 'no-referrer';
-    img.src = image;
-    img.onerror = () => target.replaceChildren(document.createTextNode(symbol.slice(0, 2).toUpperCase()));
-    target.append(img);
-  } else target.textContent = symbol.slice(0, 2).toUpperCase() || '?';
+    img.onerror = () => {
+      if (img.src !== t.image && t.image) img.src = t.image; // the gateway copy failed: try the original once
+      else initials();
+    };
+    img.src = url;
+    target.replaceChildren(img);
+  };
+  const url = t.image ? viaGateway(t.image) : images.known.get(key);
+  if (url) return show(url);
+  if (target.dataset.key !== key || target.firstElementChild) {
+    target.dataset.key = key;
+    target.dataset.src = '';
+    initials();
+  }
+  images.tokenImage(t.chain, t.address).then((u) => {
+    if (u && target.dataset.key === key && target.isConnected) show(u);
+  });
 }
 const chainChip = (chain: Chain) => el('span', `chip c-${chain}`, CHAINS[chain].short);
 const parseNum = (raw: string) => {
@@ -180,7 +200,7 @@ function renderWalletPill() {
 }
 
 function renderToken(m: Market) {
-  avatar($('t-avatar'), m.symbol, m.image);
+  avatar($('t-avatar'), m);
   $('t-symbol').textContent = m.symbol || '???';
   $('t-name').textContent = m.name;
   const chip = $('t-chain');
@@ -558,9 +578,9 @@ function renderList() {
   list.replaceChildren(...rows);
 }
 
-function tokenCell(t: { chain: Chain; symbol: string; image: string }, sub: string) {
+function tokenCell(t: { chain: Chain; address: string; symbol: string; image: string }, sub: string) {
   const av = el('span', 'avatar sm');
-  avatar(av, t.symbol, t.image);
+  avatar(av, t);
   return [av, el('div', 'mid', '', [el('div', '', '', [el('b', '', t.symbol), chainChip(t.chain)]), el('span', 'muted small ellipsis', sub)])];
 }
 
