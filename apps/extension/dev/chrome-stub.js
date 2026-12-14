@@ -1,7 +1,7 @@
 // Minimal fake of the chrome.* APIs the panel uses. The active tab URL comes from ?url=
 // Storage persists in the preview page's localStorage so a reload keeps the paper wallet.
 (() => {
-  const url = new URLSearchParams(location.search).get('url') ?? 'https://pump.fun/';
+  const url = new URLSearchParams(location.search).get('url') ?? 'https://trade.padre.gg/trenches';
   const noop = { addListener() {} };
   const changeListeners = [];
   const read = (k) => {

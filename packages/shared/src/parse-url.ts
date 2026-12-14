@@ -1,7 +1,7 @@
 // Reads which token a supported page is showing, from its URL only (we never read the page's DOM or prices).
 
 export type Chain = 'solana' | 'bsc' | 'robinhood';
-export type Site = 'axiom' | 'gmgn' | 'pumpfun' | 'dexscreener';
+export type Site = 'axiom' | 'gmgn' | 'padre' | 'dexscreener';
 
 export type PageToken = {
   site: Site;
@@ -22,7 +22,8 @@ const EVM_POOL_ID = /^0x[0-9a-fA-F]{64}$/;
 
 const GMGN_CHAINS: Record<string, Chain> = { sol: 'solana', bsc: 'bsc', robinhood: 'robinhood', rh: 'robinhood', hood: 'robinhood' };
 const DEXSCREENER_CHAINS: Record<string, Chain> = { solana: 'solana', bsc: 'bsc', robinhood: 'robinhood' };
-const AXIOM_CHAINS: Record<string, Chain> = { sol: 'solana', solana: 'solana', bnb: 'bsc', bsc: 'bsc', robinhood: 'robinhood', rh: 'robinhood' };
+const PADRE_CHAINS: Record<string, Chain> = { sol: 'solana', solana: 'solana', bsc: 'bsc', bnb: 'bsc', robinhood: 'robinhood', rh: 'robinhood' };
+const AXIOM_CHAINS: Record<string, Chain> ={ sol: 'solana', solana: 'solana', bnb: 'bsc', bsc: 'bsc', robinhood: 'robinhood', rh: 'robinhood' };
 
 // shortcut: patterns are hard-coded; move them to a remote JSON config once a site changes its URLs in production.
 export function parsePageUrl(rawUrl: string): PageToken | null {
@@ -52,10 +53,16 @@ export function parsePageUrl(rawUrl: string): PageToken | null {
     return token('gmgn', chain, last.split('_').pop()!, 'token');
   }
 
-  if (host === 'pump.fun') {
-    // /coin/<mint>  (older links: /<mint>)
-    const mint = parts[0] === 'coin' ? parts[1] : parts.length === 1 ? parts[0] : undefined;
-    return mint ? token('pumpfun', 'solana', mint, 'token') : null;
+  if (host === 'trade.padre.gg') {
+    // Padre (pump.fun's terminal). Token pages need a login, so the exact route isn't pinned down: take the first
+    // Solana or EVM address in the path (then the query), a chain word if the URL has one, else the address format.
+    // shortcut: confirm against a real Padre token URL and tighten this to its route.
+    const candidates = [...parts, ...url.searchParams.values()];
+    const address = candidates.find((p) => SOLANA_ADDRESS.test(p) || EVM_ADDRESS.test(p) || EVM_POOL_ID.test(p));
+    if (!address) return null;
+    const hinted = candidates.map((p) => PADRE_CHAINS[p.toLowerCase()]).find(Boolean);
+    const chain = SOLANA_ADDRESS.test(address) ? 'solana' : hinted && hinted !== 'solana' ? hinted : 'evm';
+    return token('padre', chain, address, 'pair_or_token');
   }
 
   if (host === 'dexscreener.com') {

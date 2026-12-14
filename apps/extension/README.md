@@ -2,7 +2,7 @@
 
 Paper trades memecoins beside the token page you're on. Real prices, fake money.
 
-- **Sites:** Axiom, GMGN, Pump.fun, DexScreener. The token is read from the tab's URL only; the extension never touches the page.
+- **Sites:** Axiom, GMGN, Padre (pump.fun's terminal, trade.padre.gg), DexScreener. Pump.fun itself is not targeted. The token is read from the tab's URL only; the extension never touches the page.
 - **Chains:** Solana (SOL), BNB Chain (BNB), Robinhood Chain (ETH). Axiom pages that don't say which EVM chain they're on are looked up on both EVM chains.
 - **Trading:** market buys and sells, limit buys, take-profit and stop-loss orders (triggered on market cap). Orders keep filling while the panel is closed (background alarm every 30 s; every 5 s while the panel is open).
 - **Fills:** the same rules as the server ledger (`supabase/functions/_shared/fill.ts`). The panel quotes, waits the chosen speed's latency, re-reads the live pool, then fills: constant-product price impact that can't be gamed by splitting orders, a 1% platform fee, the chain's network and priority fees, a 10% pool cap, and slippage failures that still pay the network fee.
@@ -21,7 +21,7 @@ npm install                          # from the repo root
 npm run build -w @trench/extension   # → apps/extension/dist
 ```
 
-Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → pick `apps/extension/dist`. Click the Trench icon to open the panel, then open a token on Axiom, GMGN or Pump.fun.
+Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → pick `apps/extension/dist`. Click the Trench icon to open the panel, then open a token on Axiom, GMGN or Padre.
 
 `npm run watch -w @trench/extension` rebuilds on save. Reload the extension at `chrome://extensions` afterwards.
 

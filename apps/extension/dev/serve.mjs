@@ -18,4 +18,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end();
   }
-}).listen(5179, () => console.log('Panel preview on http://localhost:5179/?url=https://pump.fun/coin/<mint>'));
+}).listen(5179, () => console.log('Panel preview on http://localhost:5179/?url=https://axiom.trade/meme/<pair>'));

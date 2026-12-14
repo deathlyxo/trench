@@ -1,4 +1,4 @@
-// Side panel: detects the token on the active tab (Axiom, GMGN, Pump.fun, DexScreener), shows live market data and
+// Side panel: detects the token on the active tab (Axiom, GMGN, Padre, DexScreener), shows live market data and
 // coach tips, and paper trades it against the local wallet. Everything from the network (token names included) is
 // rendered with textContent, never innerHTML.
 import { parsePageUrl, type Chain, type PageToken } from '@trench/shared';
@@ -28,7 +28,7 @@ const state = {
   native: {} as Partial<Record<Chain, number>>,
 };
 
-const SITE_NAMES: Record<string, string> = { axiom: 'Axiom', gmgn: 'GMGN', pumpfun: 'Pump.fun', dexscreener: 'DexScreener' };
+const SITE_NAMES: Record<string, string> = { axiom: 'Axiom', gmgn: 'GMGN', padre: 'Padre', dexscreener: 'DexScreener' };
 const SPEED_NAMES: Record<Speed, string> = { normal: 'Normal', fast: 'Fast', turbo: 'Turbo' };
 const STATUS_TEXT: Record<string, string> = {
   failed_slippage: 'Price moved past your slippage while the order was in flight. Network fee charged, like on chain.',
@@ -85,7 +85,7 @@ async function detect(url: string | undefined) {
   state.page = page;
   state.market = null;
   $('result').hidden = true;
-  if (!page) return showEmpty('Open a token on Axiom, GMGN or Pump.fun to paper trade it here.');
+  if (!page) return showEmpty('Open a token on Axiom, GMGN or Padre to paper trade it here.');
   showEmpty('Finding this token…');
   try {
     const target = await resolvePage(page);

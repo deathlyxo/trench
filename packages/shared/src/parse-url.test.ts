@@ -11,8 +11,11 @@ describe('parsePageUrl', () => {
     [`https://gmgn.ai/sol/token/${MINT}`, { site: 'gmgn', chain: 'solana', address: MINT, kind: 'token' }],
     [`https://gmgn.ai/sol/token/aB12cD34_${MINT}?tab=holders`, { site: 'gmgn', chain: 'solana', address: MINT, kind: 'token' }],
     [`https://www.gmgn.ai/bsc/token/${EVM}`, { site: 'gmgn', chain: 'bsc', address: EVM.toLowerCase(), kind: 'token' }],
-    [`https://pump.fun/coin/${PUMP_MINT}`, { site: 'pumpfun', chain: 'solana', address: PUMP_MINT, kind: 'token' }],
-    [`https://pump.fun/${PUMP_MINT}`, { site: 'pumpfun', chain: 'solana', address: PUMP_MINT, kind: 'token' }],
+    [`https://trade.padre.gg/trade/solana/${PUMP_MINT}`, { site: 'padre', chain: 'solana', address: PUMP_MINT, kind: 'pair_or_token' }],
+    [`https://trade.padre.gg/token/${PUMP_MINT}?ref=x`, { site: 'padre', chain: 'solana', address: PUMP_MINT, kind: 'pair_or_token' }],
+    [`https://trade.padre.gg/trade/bsc/${EVM}`, { site: 'padre', chain: 'bsc', address: EVM.toLowerCase(), kind: 'pair_or_token' }],
+    [`https://trade.padre.gg/trade?chain=robinhood&address=${EVM}`, { site: 'padre', chain: 'robinhood', address: EVM.toLowerCase(), kind: 'pair_or_token' }],
+    [`https://trade.padre.gg/t/${EVM}`, { site: 'padre', chain: 'evm', address: EVM.toLowerCase(), kind: 'pair_or_token' }],
     [`https://dexscreener.com/solana/${MINT}`, { site: 'dexscreener', chain: 'solana', address: MINT, kind: 'pair_or_token' }],
     [`https://dexscreener.com/robinhood/${POOL_ID}`, { site: 'dexscreener', chain: 'robinhood', address: POOL_ID.toLowerCase(), kind: 'pair_or_token' }],
     [`https://gmgn.ai/robinhood/token/${EVM}`, { site: 'gmgn', chain: 'robinhood', address: EVM.toLowerCase(), kind: 'token' }],
@@ -31,8 +34,9 @@ describe('parsePageUrl', () => {
     'https://gmgn.ai/sol/address/' + MINT, // wallet page, not a token
     'https://gmgn.ai/eth/token/' + EVM, // unsupported chain
     'https://gmgn.ai/sol/token/notAnAddress',
-    'https://pump.fun/board',
-    'https://pump.fun/coin/0OIl0OIl0OIl0OIl0OIl0OIl0OIl0OIl', // base58 excludes 0 O I l
+    'https://pump.fun/coin/' + PUMP_MINT, // pump.fun itself is not targeted; its terminal (Padre) is
+    'https://trade.padre.gg/trenches',
+    'https://trade.padre.gg/trade/solana/0OIl0OIl0OIl0OIl0OIl0OIl0OIl0OIl', // base58 excludes 0 O I l
     'https://dexscreener.com/solana',
     'https://dexscreener.com/ethereum/' + EVM,
     'https://dexscreener.com/bsc/' + MINT, // solana address on an EVM chain
