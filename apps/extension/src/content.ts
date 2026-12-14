@@ -4,7 +4,7 @@
 import { parsePageUrl } from '@trench/shared';
 import { avgPrices, migrate, type WalletState } from './ledger.ts';
 import { fetchMarket, resolvePage, type Market } from './market.ts';
-import { LINES_MESSAGE, type LinesMessage } from './lines-protocol.ts';
+import { CHART_TICK_MESSAGE, LINES_MESSAGE, LIVE_TICK, tickFromClose, type ChartTickMessage, type LinesMessage, type LiveTick } from './lines-protocol.ts';
 
 const KEY = 'trench.paper';
 let url = '';
@@ -44,6 +44,23 @@ async function sync() {
   }
   post();
 }
+
+// Live chart ticks from the page script → a live market cap for the extension (panel P&L, fills, orders).
+window.addEventListener('message', (ev) => {
+  if (ev.source !== window || (ev.data as ChartTickMessage | null)?.source !== CHART_TICK_MESSAGE) return;
+  const d = ev.data as ChartTickMessage;
+  if (!target || !market || typeof d.close !== 'number' || typeof d.symbol !== 'string') return;
+  const t = tickFromClose(d.close, d.symbol, {
+    priceUsd: market.priceUsd,
+    mcapUsd: market.context.mcap_usd ?? 0,
+    address: target.address,
+    pair: market.context.pair,
+  });
+  if (!t) return;
+  const tick: LiveTick = { type: LIVE_TICK, chain: target.chain, address: target.address, ...t, ts: Date.now() };
+  // the panel may be closed and the worker asleep: a failed send just means nobody is listening
+  chrome.runtime.sendMessage(tick).catch(() => {});
+});
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[KEY]) {

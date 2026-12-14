@@ -8,7 +8,10 @@
     const raw = localStorage.getItem(`stub:${k}`);
     return raw == null ? undefined : JSON.parse(raw);
   };
+  const messageListeners = [];
   window.chrome = {
+    // the preview has no content script; call __trenchTick({...}) in the console to fake a live chart tick
+    runtime: { onMessage: { addListener: (fn) => messageListeners.push(fn) }, sendMessage: async () => {} },
     windows: { getCurrent: async () => ({ id: 1 }) },
     tabs: {
       query: async () => [{ id: 1, url }],
@@ -32,4 +35,5 @@
       },
     },
   };
+  window.__trenchTick = (tick) => messageListeners.forEach((fn) => fn({ type: 'trench-live-tick', ts: Date.now(), ...tick }, { tab: { id: 1 } }));
 })();

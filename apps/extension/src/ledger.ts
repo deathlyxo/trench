@@ -337,7 +337,10 @@ export const orderHit = (o: Order, mcapUsd: number | null) =>
 export type Summary = { valueUsd: number; startUsd: number; pnlUsd: number; openUsd: number; realisedUsd: number; winRate: number | null; closed: number };
 
 /** Portfolio totals in USD at the given native prices. Open positions are valued at what selling them would return. */
-export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>>): Summary {
+/** A position's live pool, when one is streaming (falls back to the position's last stored mark). */
+export type LivePool = (p: Position) => { pool: { solReserve: number; tokenReserve: number }; nativeUsd: number } | undefined;
+
+export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>>, live?: LivePool): Summary {
   let valueUsd = 0, startUsd = 0, openUsd = 0, realisedUsd = 0, wins = 0, closed = 0;
   for (const c of CHAIN_IDS) {
     const n = nativeUsd[c] ?? 0;
@@ -345,10 +348,12 @@ export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>
     startUsd += s.start[c] * n;
   }
   for (const p of Object.values(s.positions)) {
-    const n = nativeUsd[p.chain] ?? p.lastNativeUsd ?? 0;
+    const l = p.qty > 0 ? live?.(p) : undefined;
+    const n = l?.nativeUsd ?? nativeUsd[p.chain] ?? p.lastNativeUsd ?? 0;
     realisedUsd += p.realised * n;
     if (p.qty > 0) {
-      const exit = p.lastPool ? exitValue({ ...p.lastPool, decimals: 0 }, p.chain, p.qty, s.settings.speed) : 0;
+      const pool = l?.pool ?? p.lastPool;
+      const exit = pool ? exitValue({ ...pool, decimals: 0 }, p.chain, p.qty, s.settings.speed) : 0;
       valueUsd += exit * n;
       openUsd += (exit - p.cost) * n;
     } else if (p.sells > 0) {

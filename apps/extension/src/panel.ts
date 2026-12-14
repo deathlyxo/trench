@@ -6,8 +6,10 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { exitValue, posKey, quote, summary, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
-import { fetchMarket, nativeUsd, resolvePage, type Market } from './market.ts';
+import { avgPrices, exitValue, posKey, quote, summary, type InstantPreset, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
+import { LiveStreams } from './stream.ts';
+import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
 import * as wallet from './wallet.ts';
 
 type Mode = 'market' | 'limit' | 'tp' | 'sl';
@@ -115,6 +117,7 @@ function setMarket(m: Market, isNew = false) {
   state.marketAt = Date.now();
   state.native[m.chain] = m.nativeUsd;
   if (isNew || prev?.chain !== m.chain) {
+    void syncStreams(); // stream the token on screen too, held or not
     if (state.mode !== 'market') state.mode = 'market';
     $<HTMLInputElement>('amount').value = '';
     $<HTMLInputElement>('trigger-mcap').value = '';
@@ -172,9 +175,13 @@ function renderToken(m: Market) {
   chip.textContent = CHAINS[m.chain].short;
   $('t-site').textContent = SITE_NAMES[state.page?.site ?? ''] ?? '';
   $('t-copy').textContent = `${f.short(m.address)} ⧉`;
-  $('t-price').textContent = f.price(m.priceUsd);
+  $('t-price').textContent = `MC ${f.usd(m.context.mcap_usd, 2)}`;
+  // LIVE = market cap streamed from the blockchain, or from the site's own chart in the last 10 s; else the API
+  const live = m.live === 'chain' || (m.live === 'chart' && Date.now() - m.updatedAt < 10_000);
+  $('t-live').hidden = !live;
+  $('t-live').title = m.live === 'chain' ? 'Streaming from the blockchain' : "From the site's live chart";
   signed($('t-m5'), `5m ${f.pct(m.context.chg_m5_pct)}`, m.context.chg_m5_pct);
-  $('t-mcap').textContent = f.usd(m.context.mcap_usd);
+  $('t-vol').textContent = f.usd(m.context.vol_h1_usd);
   $('t-liq').textContent = f.usd(m.context.liq_usd);
   signed($('t-h1'), f.pct(m.context.chg_h1_pct), m.context.chg_h1_pct);
   $('t-age').textContent = f.age(m.context.age_s);
@@ -272,7 +279,8 @@ function renderQuote(m: Market) {
       tradeNative = amt;
       impactBps = q.impactBps;
       rows.push(
-        ['You get ≈', valid ? `${f.qty(q.qtyDelta)} ${m.symbol}` : q.status === 'failed_pool_cap' ? 'Over the 10% pool cap' : '–'],
+        // the market cap you effectively buy in at: spot MC lifted by your own price impact
+        ['Entry MC ≈', valid ? f.usd((m.context.mcap_usd ?? 0) / Math.max(0.01, 1 - q.impactBps / 10_000), 2) : q.status === 'failed_pool_cap' ? 'Over the 10% pool cap' : '–'],
         ['Price impact', `${(q.impactBps / 100).toFixed(2)}%`],
         ['Fees', `${f.amount(q.platformFee + q.networkFee)} ${c.native}`],
       );
@@ -288,7 +296,7 @@ function renderQuote(m: Market) {
     tradeNative = q.cashDelta;
     impactBps = q.impactBps;
     rows.push(
-      ['Selling', `${f.qty(sell)} ${m.symbol} (${state.sellPct}%)`],
+      ['Selling', `${state.sellPct}% at MC ${f.usd(m.context.mcap_usd, 2)}`],
       ['You get ≈', `${f.amount(q.cashDelta)} ${c.native} · ${f.usd(q.cashDelta * m.nativeUsd, 2)}`],
       ['Price impact', `${(q.impactBps / 100).toFixed(2)}%`],
     );
@@ -319,7 +327,7 @@ function renderQuote(m: Market) {
 
   $('meta-slip').textContent = `Slippage ${w.settings.slippageBps / 100}%`;
   $('meta-speed').textContent = SPEED_NAMES[w.settings.speed];
-  $('meta-bal').textContent = buy ? `${f.amount(w.balances[m.chain])} ${c.native}` : `${f.qty(held)} ${m.symbol}`;
+  $('meta-bal').textContent = buy ? `${f.amount(w.balances[m.chain])} ${c.native}` : `Holding ${f.usd(exitValue(pool, m.chain, held, w.settings.speed) * m.nativeUsd, 2)}`;
 }
 
 // ── Instant Trade ───────────────────────────────────────────────────────────
@@ -412,7 +420,8 @@ function renderInstantStats(m: Market) {
   const c = CHAINS[m.chain];
   const p = w.positions[posKey(m.chain, m.address)];
   $('it-buy-bal').textContent = `${f.amount(w.balances[m.chain])} ${c.native}`;
-  $('it-sell-bal').textContent = `${f.qty(p?.qty ?? 0)} ${m.symbol}`;
+  const worth = p && p.qty > 0 ? exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed) : 0;
+  $('it-sell-bal').textContent = `Holding ${f.usd(worth * m.nativeUsd, 2)}`;
   if (!p) {
     for (const id of ['it-s-bal', 'it-s-bought', 'it-s-sold', 'it-s-pnl']) signed($(id), '–', 0);
     return;
@@ -420,9 +429,11 @@ function renderInstantStats(m: Market) {
   const exit = exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed);
   const pnl = p.realised + (p.qty > 0 ? exit - p.cost : 0);
   const pct = p.bought ? (pnl / p.bought) * 100 : 0;
-  $('it-s-bal').textContent = f.qty(p.qty);
-  $('it-s-bought').textContent = `${f.amount(p.bought)} ${c.native}`;
-  $('it-s-sold').textContent = `${f.amount(p.sold)} ${c.native}`;
+  // what the holding is worth now (after selling it all, fees and impact included), not a token count
+  const money = (n: number) => (state.pnlUsd ? f.usd(n * m.nativeUsd, 2) : `${f.amount(n)} ${c.native}`);
+  $('it-s-bal').textContent = money(p.qty > 0 ? exit : 0);
+  $('it-s-bought').textContent = money(p.bought);
+  $('it-s-sold').textContent = money(p.sold);
   signed($('it-s-pnl'), `${state.pnlUsd ? f.usdSigned(pnl * m.nativeUsd) : `${pnl >= 0 ? '+' : ''}${f.amount(pnl)}`} (${f.pct(pct, 0)})`, pnl);
 }
 
@@ -438,8 +449,8 @@ async function instantTrade(side: 'buy' | 'sell', value: number, preset: Instant
     });
     const c = CHAINS[m.chain];
     if (t.status !== 'filled') toast(STATUS_TEXT[t.status] ?? t.status, 'fail');
-    else if (side === 'buy') toast(`Bought ${f.qty(t.qtyDelta)} ${t.symbol} for ${f.amount(-t.cashDelta)} ${c.native} · ${t.latencyMs} ms`, 'ok');
-    else toast(`Sold ${value}% for ${f.amount(t.cashDelta)} ${c.native} · P&L ${f.amount(t.pnl ?? 0)} ${c.native}`, (t.pnl ?? 0) >= 0 ? 'ok' : '');
+    else if (side === 'buy') toast(`Bought ${t.symbol} at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(-t.cashDelta)} ${c.native} · ${t.latencyMs} ms`, 'ok');
+    else toast(`Sold ${value}% at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(t.cashDelta)} ${c.native} · P&L ${f.amount(t.pnl ?? 0)} ${c.native}`, (t.pnl ?? 0) >= 0 ? 'ok' : '');
   } catch (e) {
     toast((e as Error).message, 'fail');
   } finally {
@@ -457,16 +468,20 @@ function renderPosition(m: Market) {
   const pnl = p.qty > 0 ? exit - p.cost : 0;
   const supply = m.priceUsd > 0 && m.context.mcap_usd ? m.context.mcap_usd / m.priceUsd : 0;
   const entryMc = p.qty > 0 && supply ? ((p.cost * m.nativeUsd) / p.qty) * supply : null;
-  $('p-qty').textContent = `${f.qty(p.qty)} ${m.symbol}`;
-  $('p-exit').textContent = `${f.amount(exit)} ${c.native}`;
+  $('p-value').textContent = p.qty > 0 ? `${f.usd(exit * m.nativeUsd, 2)} · ${f.amount(exit)} ${c.native}` : '–';
+  $('p-mcap').textContent = f.usd(m.context.mcap_usd, 2);
   signed($('p-pnl'), p.qty > 0 ? `${f.usdSigned(pnl * m.nativeUsd)} (${f.pct(p.cost ? (pnl / p.cost) * 100 : 0)})` : '–', pnl);
   signed($('p-real'), f.usdSigned(p.realised * m.nativeUsd), p.realised);
-  $('p-entry').textContent = entryMc ? f.usd(entryMc) : '–';
+  const avg = avgPrices(state.w!, m.chain, m.address);
+  $('p-entry').textContent = avg.buyMcap ? f.usd(avg.buyMcap, 2) : entryMc ? f.usd(entryMc, 2) : '–';
   $('p-cost').textContent = `${f.amount(p.cost)} ${c.native}`;
 }
 
 function renderSummary() {
-  const s = summary(state.w!, state.native);
+  const s = summary(state.w!, state.native, (p) => {
+    const m = liveMarketFor(p.chain, p.address);
+    return m ? { pool: m.pool, nativeUsd: m.nativeUsd } : undefined;
+  });
   const cell = (label: string, value: string, v: number | null, cls = '') => {
     const b = el('b', '', value);
     if (v != null) signed(b, value, v);
@@ -504,11 +519,15 @@ function tokenCell(t: { chain: Chain; symbol: string; image: string }, sub: stri
 }
 
 function positionRow(p: Position) {
-  const n = state.native[p.chain] ?? p.lastNativeUsd ?? 0;
-  const exit = p.lastPool ? exitValue({ ...p.lastPool, decimals: 0 }, p.chain, p.qty, state.w!.settings.speed) : 0;
+  // the token on screen uses the live market (chart ticks); others use their last mark (every 5 s)
+  const m = liveMarketFor(p.chain, p.address);
+  const n = m?.nativeUsd ?? state.native[p.chain] ?? p.lastNativeUsd ?? 0;
+  const pool = m?.pool ?? p.lastPool;
+  const mcap = m?.context.mcap_usd ?? p.lastMcapUsd;
+  const exit = pool ? exitValue({ ...pool, decimals: 0 }, p.chain, p.qty, state.w!.settings.speed) : 0;
   const pnl = exit - p.cost;
   const row = el('button', 'item', '', [
-    ...tokenCell(p, `${f.qty(p.qty)} · MC ${f.usd(p.lastMcapUsd)}`),
+    ...tokenCell(p, `MC ${f.usd(mcap, 2)} · entry ${f.usd(avgPrices(state.w!, p.chain, p.address).buyMcap, 2)}`),
     el('div', 'end', '', [el('b', '', f.usd(exit * n, 2)), (() => {
       const s = el('span', 'small');
       signed(s, `${f.usdSigned(pnl * n)} ${f.pct(p.cost ? (pnl / p.cost) * 100 : 0, 0)}`, pnl);
@@ -582,8 +601,8 @@ async function submit() {
     if (t.status === 'filled') {
       res.className = 'result small ok';
       res.textContent = buy
-        ? `Bought ${f.qty(t.qtyDelta)} ${t.symbol} for ${f.amount(-t.cashDelta)} ${c.native}. Impact ${(t.impactBps / 100).toFixed(1)}%, slippage ${(t.slippageBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`
-        : `Sold for ${f.amount(t.cashDelta)} ${c.native} (P&L ${f.amount(t.pnl ?? 0)} ${c.native}). Impact ${(t.impactBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`;
+        ? `Bought ${t.symbol} at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(-t.cashDelta)} ${c.native}. Impact ${(t.impactBps / 100).toFixed(1)}%, slippage ${(t.slippageBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`
+        : `Sold at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(t.cashDelta)} ${c.native} (P&L ${f.amount(t.pnl ?? 0)} ${c.native}). Impact ${(t.impactBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`;
       if (buy) $<HTMLInputElement>('amount').value = '';
     } else {
       res.className = 'result small fail';
@@ -677,21 +696,79 @@ async function refreshNative() {
   render();
 }
 
+// ── real-time positions: on-chain websockets (stream.ts) ─────────────────────
+const openKeys = () =>
+  Object.values(state.w?.positions ?? {}).filter((p) => p.qty > 0).map((p) => `${p.chain}:${p.address}`).sort().join(',');
+
+/** API markets of everything we stream: the open token plus every open position. */
+const streamMarkets = new Map<string, Market>();
+
+/** The freshest market for a token: the one on screen, else a streamed one, with the newest live tick applied. */
+function liveMarketFor(chain: Chain, address: string): Market | null {
+  const m = state.market;
+  if (m && m.chain === chain && m.address === address) return m;
+  const s = streamMarkets.get(`${chain}:${address}`);
+  return s ? withLive(s) : null;
+}
+
+let renderQueued = false;
+/** Ticks can arrive many times a second across positions: render at most once per frame. */
+function renderSoon() {
+  if (renderQueued) return;
+  renderQueued = true;
+  // a short timer, not requestAnimationFrame: rAF is paused while the panel is covered, which would stall updates
+  setTimeout(() => {
+    renderQueued = false;
+    render();
+  }, 80);
+}
+
+const streams = new LiveStreams((chain, address, tick) => {
+  applyTick(chain, address, tick);
+  const m = state.market;
+  if (m && m.chain === chain && m.address === address) state.market = withLive(m);
+  renderSoon();
+});
+
+/** Re-reads the API markets of open positions (pool address, supply, native price) and re-syncs the streams. */
+async function syncStreams() {
+  const open = Object.values(state.w?.positions ?? {}).filter((p) => p.qty > 0);
+  const markets = await fetchMarkets(open).catch(() => new Map<string, Market>());
+  streamMarkets.clear();
+  for (const [k, m] of markets) streamMarkets.set(k, m);
+  const list = [...markets.values()];
+  if (state.market && !markets.has(`${state.market.chain}:${state.market.address}`)) list.push(state.market);
+  streams.sync(list);
+}
+
 async function init() {
   wire();
   state.w = await wallet.load();
   wallet.onChange((w) => {
+    const before = openKeys();
     state.w = w;
+    if (openKeys() !== before) void syncStreams(); // a position opened or closed
     renderTradeControls();
     render();
     if (!$('sheet').hidden) renderSheet();
   });
   render();
   void refreshNative();
+  void syncStreams();
 
   state.windowId = (await chrome.windows.getCurrent()).id ?? -1;
   chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
     if (windowId === state.windowId) void detect((await chrome.tabs.get(tabId)).url);
+  });
+  // live market cap from the site's chart (content.ts) → reprice the open token and re-render P&L on every tick
+  chrome.runtime.onMessage.addListener((msg: LiveTick, sender) => {
+    if (msg?.type !== LIVE_TICK || !sender.tab || !(msg.mcapUsd > 0) || !(msg.priceUsd > 0)) return;
+    applyTick(msg.chain as Chain, msg.address, { mcapUsd: msg.mcapUsd, priceUsd: msg.priceUsd, ts: Math.min(msg.ts, Date.now()), source: 'chart' });
+    const m = state.market;
+    if (m && m.chain === msg.chain && m.address === msg.address) {
+      state.market = withLive(m);
+      render();
+    }
   });
   chrome.tabs.onUpdated.addListener((_id, info, tab) => {
     if (info.url && tab.active && tab.windowId === state.windowId) void detect(info.url);
@@ -702,7 +779,10 @@ async function init() {
   const visible = () => !document.hidden;
   setInterval(() => visible() && void refreshMarket(), 4000);
   setInterval(() => visible() && void wallet.checkOrders().catch(console.error), 5000);
+  // positions that stream live only need an occasional API mark (stored, for the background and HQ sync)
   setInterval(() => visible() && void wallet.markPositions().catch(console.error), 15000);
+  // refresh pool addresses / supply and pick up new or closed positions
+  setInterval(() => visible() && void syncStreams(), 20000);
   setInterval(() => visible() && void refreshNative(), 60000);
 }
 

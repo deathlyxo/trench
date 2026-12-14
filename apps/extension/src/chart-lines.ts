@@ -1,11 +1,12 @@
 // Page-world script on Axiom, GMGN and Padre. These terminals chart with the TradingView charting library, which runs
 // in a same-origin iframe exposing `tradingViewApi`. We draw locked, unsaved horizontal lines on it: green at the
 // average market cap of the paper buys, red at that of the paper sells. The lines never enter the site's saved layout or undo history.
-import { LINES_MESSAGE, chartUnits, toChartValue, type LinesMessage } from './lines-protocol.ts';
+import { CHART_TICK_MESSAGE, LINES_MESSAGE, chartUnits, toChartValue, type ChartTickMessage, type LinesMessage } from './lines-protocol.ts';
 
 type Shape = { id: string; key: string };
 type ChartApi = {
   symbol(): string;
+  exportData(o: Record<string, unknown>): Promise<{ data: ArrayLike<number>[] }>;
   createShape(point: { time: number; price: number }, options: Record<string, unknown>): Promise<string> | string;
   removeEntity(id: string): void;
   getShapeById(id: string): unknown;
@@ -107,3 +108,33 @@ window.addEventListener('message', (ev) => {
 
 // charts load late and are rebuilt when the user switches price/mcap, interval or token: keep the lines in place
 setInterval(() => void apply(), 2000);
+
+// Live feed: the site streams its chart over its own websocket, so the newest candle close is the freshest price we
+// can get. Read it about once a second and hand it to the content script (only the number leaves this script).
+let lastClose = 0;
+let lastSent = 0;
+let reading = false;
+async function readTick() {
+  if (reading || document.hidden) return;
+  reading = true;
+  try {
+    const chart = tvApis()[0]?.chart(0);
+    if (!chart) return;
+    const now = Math.floor(Date.now() / 1000);
+    const out = await chart.exportData({ includeTime: true, includeSeries: true, from: now - 600 });
+    const row = out.data[out.data.length - 1];
+    const close = row ? Number(row[4]) : NaN; // time, open, high, low, close, volume
+    if (!(close > 0)) return;
+    // send on change, and at least every 5 s so the panel knows the feed is alive
+    if (close === lastClose && Date.now() - lastSent < 5000) return;
+    lastClose = close;
+    lastSent = Date.now();
+    const msg: ChartTickMessage = { source: CHART_TICK_MESSAGE, close, symbol: String(chart.symbol()).slice(0, 200), ts: Date.now() };
+    window.postMessage(msg, location.origin);
+  } catch {
+    /* chart not ready, or no data yet */
+  } finally {
+    reading = false;
+  }
+}
+setInterval(() => void readTick(), 1000);

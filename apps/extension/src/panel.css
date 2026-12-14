@@ -77,6 +77,9 @@ main { display: grid; gap: var(--t-space-3); padding: var(--t-space-3); }
 .tok-line b { font-size: var(--t-fs-lg); }
 .tok-price { display: grid; justify-items: end; gap: 2px; }
 .tok-price b { font-size: var(--t-fs-lg); }
+.live-chip { font-size: var(--t-fs-xs); font-weight: var(--t-fw-bold); letter-spacing: .06em; color: var(--t-up); display: inline-flex; align-items: center; gap: 3px; }
+.live-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--t-up); animation: t-pulse 1.4s infinite; }
+@keyframes t-pulse { 50% { opacity: .3; } }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--t-space-1); margin-top: var(--t-space-3); }
 .stats div, .grid2 div { display: grid; gap: 1px; background: var(--t-surface-2); border-radius: var(--t-radius-sm); padding: var(--t-space-2) var(--t-space-3); min-width: 0; }
 .stats span, .grid2 span { font-size: var(--t-fs-xs); color: var(--t-text-muted); }

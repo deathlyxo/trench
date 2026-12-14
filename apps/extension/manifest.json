@@ -27,6 +27,7 @@
     "https://trade.padre.gg/*",
     "https://dexscreener.com/*",
     "https://api.dexscreener.com/*",
-    "https://api.geckoterminal.com/*"
+    "https://api.geckoterminal.com/*",
+    "https://solana-rpc.publicnode.com/*"
   ]
 }

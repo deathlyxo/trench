@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marketFromGecko, marketFromPairs, tokenFromPair } from './market.ts';
+import { applyTick, marketFromGecko, marketFromPairs, tokenFromPair, withLive } from './market.ts';
 
 const NOW = 1_800_000_000_000;
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
@@ -83,5 +83,30 @@ describe('tokenFromPair', () => {
     expect(tokenFromPair('bsc', { pairs: [{ baseToken: { address: TOKEN }, quoteToken: { address: WBNB } }] })).toBe(TOKEN.toLowerCase());
     expect(tokenFromPair('bsc', { pairs: [{ baseToken: { address: WBNB, symbol: 'WBNB' }, quoteToken: { address: TOKEN } }] })).toBe(TOKEN.toLowerCase());
     expect(tokenFromPair('bsc', { pairs: null })).toBeNull();
+  });
+});
+
+describe('withLive', () => {
+  it('reprices along the constant-product curve when a newer chart tick arrives', () => {
+    const m = marketFromPairs('bsc', [{ baseToken: { address: TOKEN }, quoteToken: { address: WBNB }, priceUsd: '0.001', priceNative: '0.000002', liquidity: { usd: 2000, base: 1_000_000, quote: 2 }, marketCap: 1_000_000 }], TOKEN, null, 1000)!;
+    expect(withLive(m, 2000)).toBe(m); // no tick yet
+    applyTick('bsc', TOKEN, { mcapUsd: 1_210_000, priceUsd: 0.00121, ts: 1500, source: 'chart' });
+    const live = withLive(m, 2000);
+    expect(live.live).toBe('chart');
+    expect(live.context.mcap_usd).toBe(1_210_000);
+    expect(live.pool.solReserve).toBeCloseTo(2 * 1.1);
+    expect(live.pool.tokenReserve).toBeCloseTo(1_000_000 / 1.1);
+    expect(live.pool.solReserve * live.pool.tokenReserve).toBeCloseTo(2 * 1_000_000); // k unchanged
+    expect(withLive(m, 1500 + 16_000)).toBe(m); // stale tick is ignored
+    expect(withLive({ ...m, updatedAt: 1600 }, 2000).live).toBeUndefined(); // API data newer than a chart tick wins
+    // a chain tick carries exact reserves and beats later API reads (the API lags the chain)
+    applyTick('bsc', TOKEN, { mcapUsd: 1_100_000, priceUsd: 0.0011, ts: 1700, source: 'chain', pool: { solReserve: 2.2, tokenReserve: 1_000_000 } });
+    const chain = withLive({ ...m, updatedAt: 5000 }, 6000);
+    expect(chain.live).toBe('chain');
+    expect(chain.pool).toEqual({ solReserve: 2.2, tokenReserve: 1_000_000 });
+    // while the chain streams this token, chart ticks for it are ignored
+    applyTick('bsc', TOKEN, { mcapUsd: 9e9, priceUsd: 9, ts: 1800, source: 'chart' });
+    expect(withLive(m, 2000).context.mcap_usd).toBe(1_100_000);
+    expect(withLive(m, 1700 + 121_000)).toBe(m); // chain tick expires after 2 min without a swap
   });
 });

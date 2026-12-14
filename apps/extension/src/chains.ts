@@ -22,6 +22,9 @@ export type ChainConfig = {
   priority: Record<Speed, number>;
   presets: number[];
   explorer: (address: string) => string;
+  /** free public endpoints for live pool reads (no key); null = no usable free websocket on this chain */
+  rpcHttp: string | null;
+  rpcWs: string | null;
 };
 
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -42,6 +45,10 @@ export const CHAINS: Record<Chain, ChainConfig> = {
     priority: { normal: 0.0001, fast: 0.001, turbo: 0.005 }, // matches fill.ts SPEEDS
     presets: [0.1, 0.25, 0.5, 1],
     explorer: (a) => `https://solscan.io/token/${a}`,
+    // PublicNode (no key, limits unpublished). The official api.mainnet.solana.com refuses browser and extension
+    // origins with 403 (tested), so it can't be used from here. One socket carries every subscription.
+    rpcHttp: 'https://solana-rpc.publicnode.com',
+    rpcWs: 'wss://solana-rpc.publicnode.com',
   },
   bsc: {
     id: 'bsc',
@@ -57,6 +64,9 @@ export const CHAINS: Record<Chain, ChainConfig> = {
     priority: { normal: 0.00001, fast: 0.00005, turbo: 0.0002 },
     presets: [0.01, 0.05, 0.1, 0.25],
     explorer: (a) => `https://bscscan.com/token/${a}`,
+    // PublicNode: block subscriptions work, log subscriptions don't (tested), so pools are read once per new block
+    rpcHttp: null,
+    rpcWs: 'wss://bsc-rpc.publicnode.com',
   },
   robinhood: {
     id: 'robinhood',
@@ -73,6 +83,9 @@ export const CHAINS: Record<Chain, ChainConfig> = {
     presets: [0.005, 0.01, 0.025, 0.05],
     // shortcut: no settled public explorer URL for Robinhood Chain yet; link to DexScreener instead
     explorer: (a) => `https://dexscreener.com/robinhood/${a}`,
+    // no free public websocket for Robinhood Chain yet: chart feed + polling only
+    rpcHttp: null,
+    rpcWs: null,
   },
 };
 

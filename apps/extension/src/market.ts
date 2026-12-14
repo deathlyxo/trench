@@ -19,6 +19,12 @@ export type Market = {
   estimated: boolean;
   source: 'dexscreener' | 'geckoterminal';
   context: MarketContext;
+  /** when the price was last updated (API fetch or live chart tick) */
+  updatedAt: number;
+  /** set when the price comes from a live feed rather than the API: the chain itself, or the site's chart */
+  live?: 'chain' | 'chart';
+  /** DexScreener pool labels (e.g. v2, v3), used to pick how to stream the pool */
+  labels: string[];
 };
 
 type DexPair = {
@@ -37,6 +43,7 @@ type DexPair = {
   txns?: { m5?: { buys?: number; sells?: number } };
   volume?: { h1?: number };
   info?: { imageUrl?: string };
+  labels?: string[];
 };
 
 // Pump.fun bonding curve (same constants as supabase/functions/_shared/market.ts).
@@ -98,6 +105,8 @@ export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nat
     nativeUsd: best.nativeUsd,
     estimated: onCurve,
     source: 'dexscreener',
+    updatedAt: now,
+    labels: Array.isArray(p.labels) ? p.labels.map((l) => text(l, 16)) : [],
     context: {
       mcap_usd: num(p.marketCap ?? p.fdv),
       // real SOL on the curve, both sides; never negative (a coin below the curve's start price has ~no real SOL in it)
@@ -160,6 +169,8 @@ export function marketFromGecko(chain: Chain, json: unknown, token: string, now 
     nativeUsd,
     estimated: true,
     source: 'geckoterminal',
+    updatedAt: now,
+    labels: [],
     context: {
       mcap_usd: num(a.market_cap_usd ?? a.fdv_usd),
       liq_usd: reserveUsd,
@@ -183,6 +194,51 @@ export function tokenFromPair(chain: Chain, json: unknown): string | null {
   const baseIsQuoteLike = isNativeQuote(chain, p.baseToken.address) || STABLES.test(p.baseToken.symbol ?? '');
   const addr = baseIsQuoteLike && p.quoteToken?.address ? p.quoteToken.address : p.baseToken.address;
   return normAddress(chain, addr);
+}
+
+// ── live ticks ──────────────────────────────────────────────────────────────
+// The site's own chart streams the price; the APIs lag it by seconds. Ticks relayed from the page (content.ts) are
+// kept here and laid over every market read, so P&L, exit value, fills and orders all use the newest price.
+
+export type Tick = {
+  mcapUsd: number;
+  priceUsd: number;
+  ts: number;
+  source: 'chain' | 'chart';
+  /** exact pool reserves (native, tokens) when the source read them from the chain */
+  pool?: { solReserve: number; tokenReserve: number };
+};
+const ticks = new Map<string, Tick>();
+/** chart ticks expire fast; chain ticks are the pool's actual state, valid until the next swap (re-checked by 2 min) */
+const TICK_TTL = { chart: 15_000, chain: 120_000 };
+
+export function applyTick(chain: Chain, address: string, t: Tick) {
+  const key = `${chain}:${normAddress(chain, address)}`;
+  const prev = ticks.get(key);
+  // the chain is the source of truth: while it is streaming a token, ignore the chart for it
+  if (prev?.source === 'chain' && t.source === 'chart' && t.ts - prev.ts < 30_000) return;
+  if (!prev || t.ts >= prev.ts) ticks.set(key, t);
+}
+
+/**
+ * Reprices a market to its latest live tick, if the tick is newer than the market's own data. Chain ticks carry the
+ * pool's exact reserves; chart ticks only a price, so the pool moves along its constant-product curve (k unchanged):
+ * native reserve × √r, token reserve ÷ √r for a price ratio r.
+ */
+export function withLive(m: Market, now = Date.now()): Market {
+  const t = ticks.get(`${m.chain}:${m.address}`);
+  if (!t || now - t.ts > TICK_TTL[t.source] || !(t.priceUsd > 0) || !(m.priceUsd > 0)) return m;
+  // a chart tick only beats API data fetched before it; a chain tick always beats the API, which lags the chain
+  if (t.source === 'chart' && t.ts <= m.updatedAt) return m;
+  const s = Math.sqrt(t.priceUsd / m.priceUsd);
+  return {
+    ...m,
+    priceUsd: t.priceUsd,
+    pool: t.pool ?? { solReserve: m.pool.solReserve * s, tokenReserve: m.pool.tokenReserve / s },
+    context: { ...m.context, mcap_usd: t.mcapUsd, liq_usd: m.context.liq_usd == null ? null : m.context.liq_usd * s },
+    updatedAt: t.ts,
+    live: t.source,
+  };
 }
 
 // ── I/O ─────────────────────────────────────────────────────────────────────
@@ -225,7 +281,7 @@ const marketCache = new Map<string, { at: number; market: Market | null }>();
 export async function fetchMarket(chain: Chain, token: string, fresh = false): Promise<Market | null> {
   const key = `${chain}:${normAddress(chain, token)}`;
   const hit = marketCache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < 2000) return hit.market;
+  if (!fresh && hit && Date.now() - hit.at < 2000) return hit.market && withLive(hit.market);
   const c = CHAINS[chain];
   const [pairs, nUsd] = await Promise.all([getJson(`${DS}/tokens/v1/${c.ds}/${token}`), nativeUsd(chain)]);
   let market = marketFromPairs(chain, pairs, token, nUsd);
@@ -237,7 +293,7 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
     }
   }
   marketCache.set(key, { at: Date.now(), market });
-  return market;
+  return market && withLive(market);
 }
 
 /** Many prices at once (portfolio, orders). Returns chain:address → Market. DexScreener only, 30 per request. */
@@ -254,7 +310,7 @@ export async function fetchMarkets(items: { chain: Chain; address: string }[]): 
         for (const a of chunk) {
           const m = marketFromPairs(chain, pairs, a, nUsd);
           if (m) {
-            out.set(`${chain}:${a}`, m);
+            out.set(`${chain}:${a}`, withLive(m));
             marketCache.set(`${chain}:${a}`, { at: Date.now(), market: m });
           }
         }
