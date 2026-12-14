@@ -9,7 +9,7 @@ if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
-for (const [from, to] of [['manifest.json', 'manifest.json'], ['src/panel.html', 'panel.html'], ['src/panel.css', 'panel.css']]) {
+for (const [from, to] of [['manifest.json', 'manifest.json'], ['src/panel.html', 'panel.html'], ['src/theme.css', 'theme.css'], ['src/panel.css', 'panel.css']]) {
   copyFileSync(from, `dist/${to}`);
 }
 

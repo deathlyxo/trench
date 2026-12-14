@@ -3,119 +3,133 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Trench paper trading</title>
+  <title>Trench</title>
+  <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="panel.css" />
 </head>
 <body>
-  <header class="bar">
-    <span class="badge-paper" title="Simulated trading with fake money">PAPER</span>
-    <span id="acct-kind" class="badge-kind" hidden>PRACTICE</span>
-    <span id="balance" class="balance" aria-label="Paper balance"></span>
+  <header class="top">
+    <div class="brand"><span class="logo">T</span><b>Trench</b><span class="paper" title="Simulated money only">PAPER</span></div>
+    <button id="wallet-pill" class="pill" title="Paper balance (open wallet)">
+      <span id="wallet-dot" class="dot"></span><span id="wallet-bal">–</span>
+    </button>
+    <button id="open-settings" class="icon" title="Settings" aria-label="Settings">⚙</button>
   </header>
 
   <main>
-    <section id="no-token" class="card muted">
-      <p id="no-token-text">Open a token on <b>GMGN</b>, <b>Pump.fun</b> or <b>DexScreener</b> to paper trade it here.</p>
+    <!-- no token page open -->
+    <section id="empty" class="card empty">
+      <p id="empty-text" class="muted">Open a token on Axiom, GMGN or Pump.fun to paper trade it here.</p>
+      <div class="sites"><span>Axiom</span><span>GMGN</span><span>Pump.fun</span><span>DexScreener</span></div>
+      <div class="chains"><span class="chip c-solana">Solana</span><span class="chip c-bsc">BNB Chain</span><span class="chip c-robinhood">Robinhood</span></div>
     </section>
 
+    <!-- token -->
     <section id="token" class="card" hidden>
-      <div class="token-head">
-        <strong id="t-symbol" class="symbol"></strong>
-        <span id="t-name" class="name"></span>
-        <button id="copy-ca" class="link" type="button" title="Copy contract address">Copy CA</button>
+      <div class="tok-head">
+        <span id="t-avatar" class="avatar"></span>
+        <div class="tok-id">
+          <div class="tok-line"><b id="t-symbol"></b><span id="t-chain" class="chip"></span><span id="t-site" class="chip ghost"></span></div>
+          <div class="tok-line muted small"><span id="t-name" class="ellipsis"></span><button id="t-copy" class="link mono" title="Copy address"></button></div>
+        </div>
+        <div class="tok-price">
+          <b id="t-price"></b>
+          <span id="t-m5" class="small"></span>
+        </div>
       </div>
-      <dl class="stats">
-        <div><dt>Price</dt><dd id="t-price"></dd></div>
-        <div><dt>MC</dt><dd id="t-mcap"></dd></div>
-        <div><dt>Liq</dt><dd id="t-liq"></dd></div>
-        <div><dt>Age</dt><dd id="t-age"></dd></div>
-        <div><dt>5m</dt><dd id="t-m5"></dd></div>
-        <div><dt>1h</dt><dd id="t-h1"></dd></div>
-      </dl>
-      <ul id="safety" class="safety"></ul>
-      <p id="t-source" class="source"></p>
+      <div class="stats">
+        <div><span>MC</span><b id="t-mcap"></b></div>
+        <div><span>Liq</span><b id="t-liq"></b></div>
+        <div><span>1h</span><b id="t-h1"></b></div>
+        <div><span>Age</span><b id="t-age"></b></div>
+      </div>
+      <p id="t-note" class="note small" hidden></p>
     </section>
 
-    <section id="position" class="card" hidden>
-      <h2>Your position</h2>
-      <dl class="stats">
-        <div><dt>Holding</dt><dd id="p-qty"></dd></div>
-        <div><dt>Cost</dt><dd id="p-cost"></dd></div>
-        <div><dt title="Quantity × current price">Mark value</dt><dd id="p-mark"></dd></div>
-        <div><dt title="What selling everything would actually return now">Exit value</dt><dd id="p-exit"></dd></div>
-        <div><dt>Unrealised</dt><dd id="p-pnl"></dd></div>
-        <div><dt>Realised</dt><dd id="p-real"></dd></div>
-      </dl>
-    </section>
-
+    <!-- trade -->
     <section id="trade" class="card" hidden>
-      <div class="tabs" role="group" aria-label="Order side">
-        <button id="tab-buy" type="button" aria-pressed="true">Buy</button>
-        <button id="tab-sell" type="button" aria-pressed="false">Sell</button>
+      <div class="seg side">
+        <button id="side-buy" class="buy" aria-pressed="true">Buy</button>
+        <button id="side-sell" class="sell" aria-pressed="false">Sell</button>
+      </div>
+      <div class="seg mini" id="modes"></div>
+
+      <div id="trigger" class="trigger" hidden>
+        <label class="field">
+          <span id="trigger-label">Market cap</span>
+          <div class="input"><span class="prefix">$</span><input id="trigger-mcap" inputmode="decimal" autocomplete="off" /></div>
+        </label>
+        <div id="trigger-chips" class="chips"></div>
       </div>
 
-      <div id="buy-inputs" class="presets">
-        <button type="button" data-sol="0.1">◎ 0.1</button>
-        <button type="button" data-sol="0.5">◎ 0.5</button>
-        <button type="button" data-sol="1">◎ 1</button>
-        <label class="custom"><span class="sr">Custom SOL amount</span>
-          <input id="buy-amount" inputmode="decimal" value="0.1" autocomplete="off" />
-        </label>
-      </div>
-      <div id="sell-inputs" class="presets" hidden>
-        <button type="button" data-pct="25">25%</button>
-        <button type="button" data-pct="50">50%</button>
-        <button type="button" data-pct="100">100%</button>
+      <div class="field">
+        <div class="input big">
+          <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.0" />
+          <span id="amount-unit" class="suffix"></span>
+        </div>
+        <div id="presets" class="chips"></div>
       </div>
 
-      <div class="settings">
-        <label>Slippage
-          <select id="slippage">
-            <option value="500">5%</option><option value="1000">10%</option>
-            <option value="1500" selected>15%</option><option value="2500">25%</option><option value="5000">50%</option>
-          </select>
-        </label>
-        <label>Speed
-          <select id="speed">
-            <option value="normal">Normal · 0.0001</option>
-            <option value="fast">Fast · 0.001</option>
-            <option value="turbo">Turbo · 0.005</option>
-          </select>
-        </label>
-      </div>
-
-      <div id="preview" class="preview" aria-live="polite"></div>
+      <div id="quote" class="quote"></div>
       <ul id="tips" class="tips"></ul>
-      <button id="submit" class="submit" type="button">Buy · PRACTICE</button>
-      <p id="result" class="result" role="status" aria-live="polite"></p>
+      <button id="submit" class="cta buy">Buy</button>
+      <div class="meta small">
+        <button id="meta-slip" class="link"></button><span>·</span><button id="meta-speed" class="link"></button><span>·</span><span id="meta-bal"></span>
+      </div>
+      <p id="result" class="result small" hidden></p>
     </section>
 
-    <section id="open-account" class="card" hidden>
-      <p>Start with <b>10 paper SOL</b>. It's fake money, so no deposit and no wallet.</p>
-      <button id="open-account-btn" class="submit" type="button">Open practice account</button>
+    <!-- position on this token -->
+    <section id="position" class="card" hidden>
+      <div class="card-title">Your position <span class="paper-tag">paper</span></div>
+      <div class="grid2">
+        <div><span>Holding</span><b id="p-qty"></b></div>
+        <div><span>Exit value</span><b id="p-exit"></b></div>
+        <div><span>Unrealised</span><b id="p-pnl"></b></div>
+        <div><span>Realised</span><b id="p-real"></b></div>
+        <div><span>Avg entry MC</span><b id="p-entry"></b></div>
+        <div><span>Cost</span><b id="p-cost"></b></div>
+      </div>
     </section>
 
-    <section id="auth" class="card" hidden>
-      <form id="auth-email">
-        <p>Sign in to paper trade and track your P&amp;L.</p>
-        <label>Email <input id="email" type="email" autocomplete="email" required /></label>
-        <button class="submit" type="submit">Send code</button>
-      </form>
-      <form id="auth-code" hidden>
-        <p>Enter the code we emailed you.</p>
-        <label>Code <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required /></label>
-        <button class="submit" type="submit">Sign in</button>
-        <button id="auth-back" class="link" type="button">Use another email</button>
-      </form>
-      <p id="auth-msg" class="result" role="status" aria-live="polite"></p>
+    <!-- portfolio -->
+    <section class="card list-card">
+      <div class="summary" id="summary"></div>
+      <div class="tabs" role="tablist">
+        <button data-tab="positions" aria-pressed="true">Positions</button>
+        <button data-tab="activity" aria-pressed="false">Activity</button>
+        <button data-tab="orders" aria-pressed="false">Orders</button>
+      </div>
+      <div id="list" class="list"></div>
     </section>
   </main>
 
-  <footer class="foot">
-    Simulated trades with fake money and real prices. Results don't predict real trading. You never need to deposit anywhere to use Trench.
-    <button id="sign-out" class="link" type="button" hidden>Sign out</button>
-  </footer>
+  <!-- settings / wallet sheet -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-body">
+      <div class="sheet-head"><b>Wallet &amp; settings</b><button id="close-settings" class="icon" aria-label="Close">✕</button></div>
 
+      <div class="card-title">Paper balances</div>
+      <div id="balances" class="balances"></div>
+
+      <div class="card-title">Trading</div>
+      <label class="field row"><span>Slippage</span>
+        <select id="set-slip"><option value="500">5%</option><option value="1000">10%</option><option value="1500">15%</option><option value="2500">25%</option><option value="5000">50%</option></select>
+      </label>
+      <label class="field row"><span>Speed</span>
+        <select id="set-speed"><option value="normal">Normal</option><option value="fast">Fast</option><option value="turbo">Turbo</option></select>
+      </label>
+      <label class="field row"><span>Buy presets (<span id="set-presets-unit"></span>)</span><input id="set-presets" autocomplete="off" /></label>
+      <label class="field row"><span>Sell presets (%)</span><input id="set-sell-presets" autocomplete="off" /></label>
+      <p class="muted small">Speed sets the simulated network delay and priority fee. Slower orders wait longer, so the price has more time to move.</p>
+
+      <div class="card-title">Danger zone</div>
+      <button id="reset" class="btn danger">Reset paper wallet</button>
+      <p class="muted small">Clears balances, positions, history and orders on every chain. Settings stay.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
   <script type="module" src="panel.js"></script>
 </body>
 </html>

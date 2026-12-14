@@ -1,0 +1,62 @@
+/* Trench extension theme: every color, size and font the panel uses. Restyle the panel by editing only this file.
+   panel.css must not contain raw colors or sizes; it reads these variables. */
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --t-bg: #0a0b0d;
+  --t-surface: #121418;
+  --t-surface-2: #181b21;
+  --t-surface-hover: #1e222a;
+  --t-border: #222630;
+  --t-border-strong: #2e3440;
+
+  /* text */
+  --t-text: #e8eaee;
+  --t-text-muted: #858c99;
+  --t-text-faint: #5b616d;
+
+  /* brand + states */
+  --t-accent: #9ef01a;
+  --t-accent-ink: #0a0b0d;
+  --t-accent-soft: rgba(158, 240, 26, 0.12);
+  --t-up: #22d58b;
+  --t-up-soft: rgba(34, 213, 139, 0.12);
+  --t-down: #ff5468;
+  --t-down-soft: rgba(255, 84, 104, 0.12);
+  --t-warn: #f6b83c;
+  --t-warn-soft: rgba(246, 184, 60, 0.1);
+  --t-paper: #f6b83c; /* marks anything that is simulated money */
+
+  /* chain colors */
+  --t-chain-solana: #9b6bff;
+  --t-chain-bsc: #f3ba2f;
+  --t-chain-robinhood: #c3f53c;
+
+  /* type */
+  --t-font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --t-font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --t-fs-xs: 10px;
+  --t-fs-sm: 11px;
+  --t-fs-md: 12px;
+  --t-fs-lg: 14px;
+  --t-fs-xl: 18px;
+  --t-fw-medium: 500;
+  --t-fw-bold: 650;
+
+  /* shape + spacing */
+  --t-radius-sm: 6px;
+  --t-radius: 10px;
+  --t-radius-pill: 999px;
+  --t-space-1: 4px;
+  --t-space-2: 6px;
+  --t-space-3: 8px;
+  --t-space-4: 12px;
+  --t-control-h: 30px;
+  --t-cta-h: 38px;
+  --t-avatar: 34px;
+
+  /* motion */
+  --t-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+}

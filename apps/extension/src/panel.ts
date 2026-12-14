@@ -1,425 +1,546 @@
-// Side panel: detects the token on the active tab, shows market + coach tips, and places paper orders.
-// Everything from the network (token names included) is rendered with textContent, never innerHTML.
-import { parsePageUrl } from '@trench/shared';
-import {
-  BASE_FEE_LAMPORTS,
-  MAX_POOL_SHARE,
-  PLATFORM_FEE_BPS,
-  SPEEDS,
-  exitValueLamports,
-  swapOut,
-  type Pool,
-  type Speed,
-} from '../../../supabase/functions/_shared/fill.ts';
-import type { Market } from '../../../supabase/functions/_shared/market.ts';
-import {
-  configured,
-  fetchMarket,
-  loadAccount,
-  loadPosition,
-  loadToken,
-  openPracticeAccount,
-  placeOrder,
-  resolveMint,
-  supabase,
-  type Account,
-  type Position,
-  type TokenRow,
-} from './api.ts';
-import { preTradeTips, resultMessage, type TradeRow } from './coach.ts';
+// Side panel: detects the token on the active tab (Axiom, GMGN, Pump.fun, DexScreener), shows live market data and
+// coach tips, and paper trades it against the local wallet. Everything from the network (token names included) is
+// rendered with textContent, never innerHTML.
+import { parsePageUrl, type Chain, type PageToken } from '@trench/shared';
+import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
+import { CHAINS, networkFee } from './chains.ts';
+import { preTradeTips } from './coach.ts';
+import * as f from './format.ts';
+import { exitValue, posKey, quote, summary, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { fetchMarket, nativeUsd, resolvePage, type Market } from './market.ts';
+import * as wallet from './wallet.ts';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const PLATFORM_FEE = Number(PLATFORM_FEE_BPS) / 10_000;
+type Mode = 'market' | 'limit' | 'tp' | 'sl';
+type Tab = 'positions' | 'activity' | 'orders';
 
 const state = {
-  mint: null as string | null,
+  w: null as WalletState | null,
+  page: null as PageToken | null,
   market: null as Market | null,
   marketAt: 0,
-  token: null as TokenRow | null,
-  account: null as Account | null,
-  position: null as Position | null,
-  signedIn: false,
   side: 'buy' as 'buy' | 'sell',
+  mode: 'market' as Mode,
   sellPct: 100,
+  tab: 'positions' as Tab,
   sending: false,
   detectSeq: 0,
   windowId: -1,
-  email: '',
+  native: {} as Partial<Record<Chain, number>>,
 };
 
-// ── formatting ──────────────────────────────────────────────────────────────
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-const fmtSol = (sol: number) => `◎ ${sol.toLocaleString('en', { maximumFractionDigits: sol < 1 ? 4 : 3 })}`;
-const fmtUsd = (n: number | null) => (n == null ? '–' : `$${compact.format(n)}`);
-// memecoin prices like 0.00000412 need significant digits, not rounding
-const fmtPrice = (n: number) => (n >= 1 ? `$${n.toLocaleString('en', { maximumFractionDigits: 2 })}` : `$${Number(n.toPrecision(4))}`);
-const fmtQty = (n: number) => compact.format(n);
-const fmtPct = (n: number | null) => (n == null ? '–' : `${n > 0 ? '+' : ''}${n.toFixed(1)}%`);
-function fmtAge(s: number | null) {
-  if (s == null) return '–';
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m`;
-  if (s < 86_400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86_400)}d`;
+const SITE_NAMES: Record<string, string> = { axiom: 'Axiom', gmgn: 'GMGN', pumpfun: 'Pump.fun', dexscreener: 'DexScreener' };
+const SPEED_NAMES: Record<Speed, string> = { normal: 'Normal', fast: 'Fast', turbo: 'Turbo' };
+const STATUS_TEXT: Record<string, string> = {
+  failed_slippage: 'Price moved past your slippage while the order was in flight. Network fee charged, like on chain.',
+  failed_pool_cap: "Too big for this pool: a position can't exceed 10% of the pool's tokens. Nothing charged.",
+  failed_no_liquidity: 'No live pool price right now. Nothing charged.',
+};
+
+// ── tiny DOM helpers (text only) ────────────────────────────────────────────
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', children: Node[] = []): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  e.append(...children);
+  return e;
 }
-function signed(el: HTMLElement, text: string, value: number | null) {
-  el.textContent = text;
-  el.classList.toggle('up', (value ?? 0) > 0);
-  el.classList.toggle('down', (value ?? 0) < 0);
+function signed(node: HTMLElement, text: string, value: number | null | undefined) {
+  node.textContent = text;
+  node.classList.toggle('up', (value ?? 0) > 0);
+  node.classList.toggle('down', (value ?? 0) < 0);
+}
+function avatar(target: HTMLElement, symbol: string, image: string) {
+  target.replaceChildren();
+  if (image) {
+    const img = el('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.src = image;
+    img.onerror = () => target.replaceChildren(document.createTextNode(symbol.slice(0, 2).toUpperCase()));
+    target.append(img);
+  } else target.textContent = symbol.slice(0, 2).toUpperCase() || '?';
+}
+const chainChip = (chain: Chain) => el('span', `chip c-${chain}`, CHAINS[chain].short);
+const parseNum = (raw: string) => {
+  const n = Number(raw.replace(/[,\s$]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+let toastTimer = 0;
+function toast(text: string, kind: 'ok' | 'fail' | '' = '') {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = `toast ${kind}`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (t.hidden = true), 3500);
 }
 
-// ── data ────────────────────────────────────────────────────────────────────
+// ── detection ───────────────────────────────────────────────────────────────
 async function detect(url: string | undefined) {
   const seq = ++state.detectSeq;
-  Object.assign(state, { mint: null, market: null, token: null, position: null });
-  setResult('');
   const page = url ? parsePageUrl(url) : null;
-  if (!page) return render('Open a token on GMGN, Pump.fun or DexScreener to paper trade it here.');
-  if (page.chain !== 'solana') return render('BNB Chain support is coming. Solana tokens only for now.');
-  render('Loading token…');
+  const same = page && state.market && state.page && page.address === state.page.address && page.chain === state.page.chain;
+  if (same) return;
+  state.page = page;
+  state.market = null;
+  $('result').hidden = true;
+  if (!page) return showEmpty('Open a token on Axiom, GMGN or Pump.fun to paper trade it here.');
+  showEmpty('Finding this token…');
   try {
-    const mint = page.kind === 'token' ? page.address : await resolveMint(page.address);
+    const target = await resolvePage(page);
     if (seq !== state.detectSeq) return;
-    if (!mint) return render('No tradable SOL pool found for this page.');
-    state.mint = mint;
-    await refreshMarket(true);
-    await refreshUser();
+    if (!target) return showEmpty('No tradable pool found for this page on Solana, BNB Chain or Robinhood Chain.');
+    const market = await fetchMarket(target.chain, target.address, true);
+    if (seq !== state.detectSeq) return;
+    if (!market) return showEmpty('No tradable pool for this token right now.');
+    setMarket(market, true);
   } catch (e) {
     console.error(e);
-    if (seq === state.detectSeq) render("Couldn't load market data. It will retry in a few seconds.");
+    if (seq === state.detectSeq) showEmpty("Couldn't load market data. Retrying…");
   }
 }
 
-async function refreshMarket(fresh: boolean) {
-  if (!state.mint) return;
-  const mint = state.mint;
-  const market = await fetchMarket(mint, fresh);
-  if (mint !== state.mint) return;
-  state.market = market;
-  state.marketAt = Date.now();
-  render(market ? undefined : 'No tradable SOL pool for this token right now.');
-}
-
-async function refreshUser() {
-  if (!supabase) return render();
-  const { data } = await supabase.auth.getSession();
-  state.signedIn = Boolean(data.session);
-  const mint = state.mint;
-  state.token = mint ? await loadToken(mint) : null;
-  if (!state.signedIn) {
-    Object.assign(state, { account: null, position: null });
-    return render();
-  }
-  state.account = await loadAccount();
-  state.position = state.account && mint ? await loadPosition(state.account.id, mint) : null;
+function showEmpty(text: string) {
+  $('empty-text').textContent = text;
   render();
 }
 
-// ── rendering ───────────────────────────────────────────────────────────────
-function render(noTokenText?: string) {
-  const { market, account, signedIn } = state;
-  const showToken = Boolean(market && state.mint);
-  $('no-token').hidden = showToken;
-  if (noTokenText) $('no-token-text').textContent = noTokenText;
-  $('token').hidden = !showToken;
-  $('trade').hidden = !showToken;
-
-  $('balance').textContent = account ? fmtSol(Number(account.cash) / 1e9) : '';
-  const kind = $('acct-kind');
-  kind.hidden = !account;
-  kind.textContent = account?.kind === 'ranked' ? 'RANKED' : 'PRACTICE';
-  kind.classList.toggle('ranked', account?.kind === 'ranked');
-
-  $('auth').hidden = signedIn;
-  if (!configured) {
-    $('auth-email').hidden = true;
-    $('auth-msg').textContent = 'Trading is not connected yet: this build has no Trench server configured. Prices still work.';
+function setMarket(m: Market, isNew = false) {
+  const prev = state.market;
+  state.market = m;
+  state.marketAt = Date.now();
+  state.native[m.chain] = m.nativeUsd;
+  if (isNew || prev?.chain !== m.chain) {
+    if (state.mode !== 'market') state.mode = 'market';
+    $<HTMLInputElement>('amount').value = '';
+    $<HTMLInputElement>('trigger-mcap').value = '';
+    renderTradeControls();
   }
-  $('open-account').hidden = !(signedIn && !account);
-  $('sign-out').hidden = !signedIn;
+  render();
+}
 
-  if (showToken) {
-    renderToken(market!);
-    renderPosition(market!);
-    renderPreview(market!);
+async function refreshMarket() {
+  const m = state.market;
+  if (!m || state.sending) return;
+  const next = await fetchMarket(m.chain, m.address, true).catch(() => null);
+  if (next && state.market?.address === next.address) setMarket(next);
+}
+
+// ── rendering ───────────────────────────────────────────────────────────────
+function render() {
+  const w = state.w;
+  if (!w) return;
+  const m = state.market;
+  $('empty').hidden = Boolean(m);
+  $('token').hidden = !m;
+  $('trade').hidden = !m;
+  renderWalletPill();
+  if (m) {
+    renderToken(m);
+    renderQuote(m);
+    renderPosition(m);
   } else {
     $('position').hidden = true;
   }
+  renderSummary();
+  renderList();
 }
 
-function pool(market: Market): Pool {
-  return { ...market.pool, decimals: state.token?.decimals ?? 6 };
+function activeChain(): Chain {
+  return state.market?.chain ?? state.w!.settings.homeChain;
+}
+
+function renderWalletPill() {
+  const c = activeChain();
+  $('wallet-dot').style.background = `var(--t-chain-${c})`;
+  $('wallet-bal').textContent = `${f.amount(state.w!.balances[c])} ${CHAINS[c].native}`;
 }
 
 function renderToken(m: Market) {
+  avatar($('t-avatar'), m.symbol, m.image);
   $('t-symbol').textContent = m.symbol || '???';
   $('t-name').textContent = m.name;
-  $('t-price').textContent = fmtPrice(m.priceUsd);
-  $('t-mcap').textContent = fmtUsd(m.context.mcap_usd);
-  $('t-liq').textContent = fmtUsd(m.context.liq_usd);
-  $('t-age').textContent = fmtAge(m.context.age_s);
-  signed($('t-m5'), fmtPct(m.context.chg_m5_pct), m.context.chg_m5_pct);
-  signed($('t-h1'), fmtPct(m.context.chg_h1_pct), m.context.chg_h1_pct);
-  $('t-source').textContent = `Real prices from DexScreener (${m.context.dex}) · updated ${new Date(state.marketAt).toLocaleTimeString()}`;
+  const chip = $('t-chain');
+  chip.className = `chip c-${m.chain}`;
+  chip.textContent = CHAINS[m.chain].short;
+  $('t-site').textContent = SITE_NAMES[state.page?.site ?? ''] ?? '';
+  $('t-copy').textContent = `${f.short(m.address)} ⧉`;
+  $('t-price').textContent = f.price(m.priceUsd);
+  signed($('t-m5'), `5m ${f.pct(m.context.chg_m5_pct)}`, m.context.chg_m5_pct);
+  $('t-mcap').textContent = f.usd(m.context.mcap_usd);
+  $('t-liq').textContent = f.usd(m.context.liq_usd);
+  signed($('t-h1'), f.pct(m.context.chg_h1_pct), m.context.chg_h1_pct);
+  $('t-age').textContent = f.age(m.context.age_s);
+  const note = $('t-note');
+  note.hidden = !m.estimated;
+  note.textContent = m.source === 'geckoterminal'
+    ? 'Pool depth estimated from GeckoTerminal: fills are approximate.'
+    : 'Bonding-curve token: pool depth derived from the curve.';
+}
 
-  const list = $('safety');
-  list.replaceChildren();
-  const s = state.token?.safety;
-  const chip = (text: string, good: boolean) => {
-    const li = document.createElement('li');
-    li.className = good ? 'ok' : 'bad';
-    li.textContent = `${good ? '✓' : '✗'} ${text}`;
-    list.append(li);
-  };
-  if (!s || s.mint_authority === undefined) {
-    const li = document.createElement('li');
-    li.textContent = 'Safety checks run on the first trade of this token';
-    list.append(li);
-    return;
+/** Rebuilds the parts of the trade box that change with side / mode / chain (not on every price tick). */
+function renderTradeControls() {
+  const m = state.market;
+  const w = state.w;
+  if (!m || !w) return;
+  const buy = state.side === 'buy';
+  $('side-buy').setAttribute('aria-pressed', String(buy));
+  $('side-sell').setAttribute('aria-pressed', String(!buy));
+
+  const modes: [Mode, string][] = buy ? [['market', 'Market'], ['limit', 'Limit']] : [['market', 'Market'], ['tp', 'Take profit'], ['sl', 'Stop loss']];
+  if (!modes.some(([k]) => k === state.mode)) state.mode = 'market';
+  $('modes').replaceChildren(
+    ...modes.map(([k, label]) => {
+      const b = el('button', '', label);
+      b.setAttribute('aria-pressed', String(state.mode === k));
+      b.onclick = () => ((state.mode = k), renderTradeControls(), render());
+      return b;
+    }),
+  );
+
+  const trigger = state.mode !== 'market';
+  $('trigger').hidden = !trigger;
+  if (trigger) {
+    $('trigger-label').textContent = state.mode === 'limit' ? 'Buy when market cap drops to' : state.mode === 'tp' ? 'Sell when market cap reaches' : 'Sell when market cap falls to';
+    const steps = state.mode === 'limit' ? [-10, -25, -50] : state.mode === 'tp' ? [50, 100, 200, 400] : [-20, -35, -50];
+    $('trigger-chips').replaceChildren(
+      ...steps.map((p) => {
+        const b = el('button', '', `${p > 0 ? '+' : ''}${p}%`);
+        b.onclick = () => {
+          const mc = state.market?.context.mcap_usd ?? 0;
+          $<HTMLInputElement>('trigger-mcap').value = String(Math.round(mc * (1 + p / 100)));
+          render();
+        };
+        return b;
+      }),
+    );
+    if (!$<HTMLInputElement>('trigger-mcap').value) {
+      const mc = m.context.mcap_usd ?? 0;
+      $<HTMLInputElement>('trigger-mcap').value = String(Math.round(mc * (state.mode === 'tp' ? 2 : state.mode === 'sl' ? 0.65 : 0.75)));
+    }
   }
-  chip(s.mint_authority ? 'Mint authority ON' : 'Mint revoked', !s.mint_authority);
-  chip(s.freeze_authority ? 'Freeze authority ON' : 'Freeze revoked', !s.freeze_authority);
-  if (s.sell_blocked) chip('Creator can block sells', false);
+
+  const amount = $<HTMLInputElement>('amount');
+  amount.parentElement!.hidden = !buy;
+  $('amount-unit').textContent = CHAINS[m.chain].native;
+  const presets = buy ? w.settings.presets[m.chain] : w.settings.sellPresets;
+  $('presets').replaceChildren(
+    ...presets.map((v) => {
+      const b = el('button', '', buy ? f.amount(v) : `${v}%`);
+      b.setAttribute('aria-pressed', String(!buy && state.sellPct === v));
+      b.onclick = () => {
+        if (buy) amount.value = String(v);
+        else state.sellPct = v;
+        renderTradeControls();
+        render();
+      };
+      return b;
+    }),
+  );
 }
 
-function renderPosition(m: Market) {
-  const p = state.position;
-  const qty = BigInt(p?.qty_atoms ?? '0');
-  $('position').hidden = !p || (qty === 0n && BigInt(p.realised_lamports) === 0n);
-  if (!p) return;
-  const pl = pool(m);
-  const qtyUi = Number(qty) / 10 ** pl.decimals;
-  const cost = Number(p.cost_lamports) / 1e9;
-  const mark = qtyUi * (pl.solReserve / pl.tokenReserve);
-  const exit = state.token?.safety?.sell_blocked ? 0 : Number(exitValueLamports(pl, qty)) / 1e9;
-  const realised = Number(p.realised_lamports) / 1e9;
-  $('p-qty').textContent = `${fmtQty(qtyUi)} ${m.symbol}`;
-  $('p-cost').textContent = fmtSol(cost);
-  $('p-mark').textContent = fmtSol(mark);
-  $('p-exit').textContent = fmtSol(exit);
-  signed($('p-pnl'), `${exit - cost >= 0 ? '+' : ''}${fmtSol(exit - cost)}`, exit - cost);
-  signed($('p-real'), `${realised >= 0 ? '+' : ''}${fmtSol(realised)}`, realised);
-}
-
-function parseSol(raw: string): number | null {
-  if (!/^\d*\.?\d+$/.test(raw.trim())) return null;
-  const n = Number(raw);
-  return n > 0 && n <= 1_000_000 ? n : null;
-}
-
-function row(label: string, value: string) {
-  const div = document.createElement('div');
-  div.className = 'row';
-  const k = document.createElement('span');
-  k.className = 'k';
-  k.textContent = label;
-  const v = document.createElement('span');
-  v.textContent = value;
-  div.append(k, v);
-  return div;
-}
-
-/** Same maths as the server (fill.ts), so the estimate matches the fill unless the price moves. */
-function renderPreview(m: Market) {
-  const pl = pool(m);
-  const speed = $<HTMLSelectElement>('speed').value as Speed;
-  const slip = Number($<HTMLSelectElement>('slippage').value);
-  const network = Number(BASE_FEE_LAMPORTS + SPEEDS[speed].priorityLamports) / 1e9;
-  const posAtoms = BigInt(state.position?.qty_atoms ?? '0');
-  const posUi = Number(posAtoms) / 10 ** pl.decimals;
-  const rows: HTMLElement[] = [];
+function renderQuote(m: Market) {
+  const w = state.w!;
+  const c = CHAINS[m.chain];
+  const buy = state.side === 'buy';
+  const pos = w.positions[posKey(m.chain, m.address)];
+  const held = pos?.qty ?? 0;
+  const pool = { ...m.pool, decimals: 0 };
+  const rows: [string, string][] = [];
   let valid = false;
+  let tradeNative = 0;
   let impactBps = 0;
-  let tradeSol = 0;
 
-  $('buy-inputs').hidden = state.side !== 'buy';
-  $('sell-inputs').hidden = state.side !== 'sell';
-  $('tab-buy').setAttribute('aria-pressed', String(state.side === 'buy'));
-  $('tab-sell').setAttribute('aria-pressed', String(state.side === 'sell'));
-
-  if (state.side === 'buy') {
-    const sol = parseSol($<HTMLInputElement>('buy-amount').value);
-    if (sol) {
-      const net = sol * (1 - PLATFORM_FEE);
-      const out = swapOut(pl, 'buy', net, posUi);
-      impactBps = Math.round((1 - out / net / (pl.tokenReserve / pl.solReserve)) * 10_000);
-      tradeSol = sol;
-      valid = out > 0;
+  if (buy) {
+    const amt = parseNum($<HTMLInputElement>('amount').value);
+    if (amt) {
+      const q = quote(pool, m.chain, 'buy', amt, held, w.settings.speed);
+      valid = q.status === 'filled';
+      tradeNative = amt;
+      impactBps = q.impactBps;
       rows.push(
-        row('You get ≈', `${fmtQty(out)} ${m.symbol}`),
-        row(`Min at ${slip / 100}% slippage`, `${fmtQty(out * (1 - slip / 10_000))} ${m.symbol}`),
-        row('Price impact', `${(impactBps / 100).toFixed(2)}%`),
-        row('Platform fee (1%)', fmtSol(sol * PLATFORM_FEE)),
-        row('Network + priority', fmtSol(network)),
-        row('Total cost', fmtSol(sol + network)),
+        ['You get ≈', valid ? `${f.qty(q.qtyDelta)} ${m.symbol}` : q.status === 'failed_pool_cap' ? 'Over the 10% pool cap' : '–'],
+        ['Price impact', `${(q.impactBps / 100).toFixed(2)}%`],
+        ['Fees', `${f.amount(q.platformFee + q.networkFee)} ${c.native}`],
       );
-      if (posUi + out > pl.tokenReserve * MAX_POOL_SHARE) {
-        rows.push(row('⚠', 'Over the 10% pool cap: this order will be refused'));
+      if (amt + networkFee(m.chain, w.settings.speed) > w.balances[m.chain]) {
+        rows.push(['⚠', `Balance is ${f.amount(w.balances[m.chain])} ${c.native}`]);
         valid = false;
       }
-    } else rows.push(row('Amount', 'Enter a SOL amount'));
-  } else if (posAtoms > 0n && !state.token?.safety?.sell_blocked) {
-    const qtyUi = (posUi * state.sellPct) / 100;
-    const out = swapOut(pl, 'sell', qtyUi, posUi);
-    impactBps = Math.round((1 - out / qtyUi / (pl.solReserve / pl.tokenReserve)) * 10_000);
-    tradeSol = out;
-    valid = out > 0;
+    }
+  } else if (held > 0) {
+    const sell = (held * state.sellPct) / 100;
+    const q = quote(pool, m.chain, 'sell', sell, held, w.settings.speed);
+    valid = q.status === 'filled';
+    tradeNative = q.cashDelta;
+    impactBps = q.impactBps;
     rows.push(
-      row('Selling', `${fmtQty(qtyUi)} ${m.symbol}`),
-      row('You get ≈', fmtSol(out * (1 - PLATFORM_FEE) - network)),
-      row(`Min at ${slip / 100}% slippage`, fmtSol(out * (1 - slip / 10_000) * (1 - PLATFORM_FEE) - network)),
-      row('Price impact', `${(impactBps / 100).toFixed(2)}%`),
-      row('Fees (1% + network)', fmtSol(out * PLATFORM_FEE + network)),
+      ['Selling', `${f.qty(sell)} ${m.symbol} (${state.sellPct}%)`],
+      ['You get ≈', `${f.amount(q.cashDelta)} ${c.native} · ${f.usd(q.cashDelta * m.nativeUsd, 2)}`],
+      ['Price impact', `${(q.impactBps / 100).toFixed(2)}%`],
     );
   } else {
-    rows.push(row('Sell', state.token?.safety?.sell_blocked ? 'Sells are blocked for this token' : "You don't hold this token"));
+    rows.push(['', "You don't hold this token"]);
   }
-  $('preview').replaceChildren(...rows);
+
+  $('quote').replaceChildren(...rows.map(([k, v]) => el('div', '', '', [el('span', '', k), el('b', '', v)])));
 
   const tips = $('tips');
   tips.replaceChildren();
-  if (valid) {
-    const balanceSol = state.account ? Number(state.account.cash) / 1e9 : null;
-    for (const t of preTradeTips({ side: state.side, context: m.context, impactBps, tradeSol, balanceSol })) {
-      const li = document.createElement('li');
-      li.className = t.level;
-      li.textContent = t.text;
-      const lesson = document.createElement('span');
-      lesson.className = 'lesson';
-      lesson.textContent = `Lesson: ${t.lesson}`;
-      li.append(lesson);
-      tips.append(li);
+  if (valid && state.mode === 'market') {
+    const balance = w.balances[m.chain];
+    for (const t of preTradeTips({ side: state.side, context: m.context, impactBps, tradeSol: tradeNative, balanceSol: balance })) {
+      tips.append(el('li', t.level, t.text, [el('span', 'lesson', `Lesson: ${t.lesson}`)]));
     }
   }
 
   const submit = $<HTMLButtonElement>('submit');
-  const kind = state.account?.kind === 'ranked' ? 'RANKED' : 'PRACTICE';
-  submit.classList.toggle('sell', state.side === 'sell');
-  submit.textContent = !state.signedIn
-    ? 'Sign in below to trade'
-    : !state.account
-      ? 'Open your account below'
-      : state.sending
-        ? 'Sending…'
-        : `${state.side === 'buy' ? 'Buy' : 'Sell'} · ${kind}`;
-  submit.disabled = !(valid && state.signedIn && state.account && !state.sending);
+  submit.className = `cta ${buy ? 'buy' : 'sell'}`;
+  const triggerOk = state.mode === 'market' || parseNum($<HTMLInputElement>('trigger-mcap').value) != null;
+  submit.disabled = state.sending || !valid || !triggerOk;
+  submit.textContent = state.sending
+    ? 'Sending…'
+    : state.mode === 'market'
+      ? `${buy ? 'Buy' : 'Sell'} ${m.symbol}`
+      : `Place ${state.mode === 'limit' ? 'limit buy' : state.mode === 'tp' ? 'take profit' : 'stop loss'}`;
+
+  $('meta-slip').textContent = `Slippage ${w.settings.slippageBps / 100}%`;
+  $('meta-speed').textContent = SPEED_NAMES[w.settings.speed];
+  $('meta-bal').textContent = buy ? `${f.amount(w.balances[m.chain])} ${c.native}` : `${f.qty(held)} ${m.symbol}`;
 }
 
-function setResult(text: string, ok?: boolean) {
-  const el = $('result');
-  el.textContent = text;
-  el.classList.toggle('ok', ok === true);
-  el.classList.toggle('fail', ok === false);
+function renderPosition(m: Market) {
+  const p = state.w!.positions[posKey(m.chain, m.address)];
+  const box = $('position');
+  box.hidden = !p || (p.qty <= 0 && p.sells === 0);
+  if (!p || box.hidden) return;
+  const c = CHAINS[m.chain];
+  const exit = exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, state.w!.settings.speed);
+  const pnl = p.qty > 0 ? exit - p.cost : 0;
+  const supply = m.priceUsd > 0 && m.context.mcap_usd ? m.context.mcap_usd / m.priceUsd : 0;
+  const entryMc = p.qty > 0 && supply ? ((p.cost * m.nativeUsd) / p.qty) * supply : null;
+  $('p-qty').textContent = `${f.qty(p.qty)} ${m.symbol}`;
+  $('p-exit').textContent = `${f.amount(exit)} ${c.native}`;
+  signed($('p-pnl'), p.qty > 0 ? `${f.usdSigned(pnl * m.nativeUsd)} (${f.pct(p.cost ? (pnl / p.cost) * 100 : 0)})` : '–', pnl);
+  signed($('p-real'), f.usdSigned(p.realised * m.nativeUsd), p.realised);
+  $('p-entry').textContent = entryMc ? f.usd(entryMc) : '–';
+  $('p-cost').textContent = `${f.amount(p.cost)} ${c.native}`;
 }
 
-const FRIENDLY: Record<string, string> = {
-  rate_limited: 'Slow down: up to 5 orders per 10 seconds.',
-  unauthorized: 'Your session expired. Sign in again.',
-  market_unavailable: 'Market data is unavailable right now. Nothing was charged.',
-  account_not_found: 'Account not found. Reopen the panel.',
-};
+function renderSummary() {
+  const s = summary(state.w!, state.native);
+  const cell = (label: string, value: string, v: number | null, cls = '') => {
+    const b = el('b', '', value);
+    if (v != null) signed(b, value, v);
+    return el('div', cls, '', [el('span', '', label), b]);
+  };
+  $('summary').replaceChildren(
+    cell('Paper portfolio', f.usd(s.valueUsd, 2), null, 'total'),
+    cell('Total P&L', f.usdSigned(s.pnlUsd), s.pnlUsd),
+    cell('Win rate', s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}% (${s.closed})`, null),
+  );
+}
+
+function renderList() {
+  const w = state.w!;
+  document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)));
+  const list = $('list');
+  let rows: HTMLElement[] = [];
+  if (state.tab === 'positions') {
+    rows = Object.values(w.positions).filter((p) => p.qty > 0).sort((a, b) => b.openedAt - a.openedAt).map(positionRow);
+    if (!rows.length) rows = [el('div', 'none', 'No open positions yet.')];
+  } else if (state.tab === 'activity') {
+    rows = w.trades.slice(0, 100).map(tradeRow);
+    if (!rows.length) rows = [el('div', 'none', 'Your paper trades show up here.')];
+  } else {
+    rows = w.orders.slice(0, 100).map(orderRow);
+    if (!rows.length) rows = [el('div', 'none', 'No orders. Use Limit, Take profit or Stop loss.')];
+  }
+  list.replaceChildren(...rows);
+}
+
+function tokenCell(t: { chain: Chain; symbol: string; image: string }, sub: string) {
+  const av = el('span', 'avatar sm');
+  avatar(av, t.symbol, t.image);
+  return [av, el('div', 'mid', '', [el('div', '', '', [el('b', '', t.symbol), chainChip(t.chain)]), el('span', 'muted small ellipsis', sub)])];
+}
+
+function positionRow(p: Position) {
+  const n = state.native[p.chain] ?? p.lastNativeUsd ?? 0;
+  const exit = p.lastPool ? exitValue({ ...p.lastPool, decimals: 0 }, p.chain, p.qty, state.w!.settings.speed) : 0;
+  const pnl = exit - p.cost;
+  const row = el('button', 'item', '', [
+    ...tokenCell(p, `${f.qty(p.qty)} · MC ${f.usd(p.lastMcapUsd)}`),
+    el('div', 'end', '', [el('b', '', f.usd(exit * n, 2)), (() => {
+      const s = el('span', 'small');
+      signed(s, `${f.usdSigned(pnl * n)} ${f.pct(p.cost ? (pnl / p.cost) * 100 : 0, 0)}`, pnl);
+      return s;
+    })()]),
+  ]);
+  row.onclick = () => openToken(p.chain, p.address);
+  return row;
+}
+
+function tradeRow(t: Trade) {
+  const filled = t.status === 'filled';
+  const what = !filled ? 'Failed' : t.side === 'buy' ? 'Buy' : 'Sell';
+  const sub = `${what}${t.via !== 'market' ? ` · ${t.via.toUpperCase()}` : ''} · ${f.ago(t.ts)} ago`;
+  const amountText = `${t.cashDelta >= 0 ? '+' : ''}${f.amount(t.cashDelta)} ${CHAINS[t.chain].native}`;
+  const right = el('div', 'end', '', [el('b', filled ? (t.side === 'buy' ? 'down' : 'up') : 'muted', amountText)]);
+  if (t.pnl != null) {
+    const s = el('span', 'small');
+    signed(s, `P&L ${f.amount(t.pnl)} ${CHAINS[t.chain].native}`, t.pnl);
+    right.append(s);
+  } else if (!filled) right.append(el('span', 'small muted', t.status.replace('failed_', '').replace('_', ' ')));
+  const row = el('button', 'item', '', [...tokenCell(t, sub), right]);
+  row.onclick = () => openToken(t.chain, t.address);
+  return row;
+}
+
+function orderRow(o: Order) {
+  const label = o.kind === 'limit' ? 'Limit buy' : o.kind === 'tp' ? 'Take profit' : 'Stop loss';
+  const size = o.side === 'buy' ? `${f.amount(o.amount ?? 0)} ${CHAINS[o.chain].native}` : `${o.pct}%`;
+  const right = el('div', 'end', '', [el('b', '', `MC ${o.dir === 'below' ? '≤' : '≥'} ${f.usd(o.targetMcap)}`), el('span', `small ${o.status === 'filled' ? 'up' : o.status === 'failed' ? 'down' : 'muted'}`, o.status)]);
+  const row = el('div', 'item', '', [...tokenCell(o, `${label} · ${size}${o.error ? ` · ${o.error}` : ''}`), right]);
+  if (o.status === 'open') {
+    const x = el('button', 'x', '✕');
+    x.title = 'Cancel order';
+    x.onclick = () => void wallet.cancelOrder(o.id);
+    row.append(x);
+  }
+  return row;
+}
+
+/** Opens a token from the portfolio on a site that supports its chain. */
+function openToken(chain: Chain, address: string) {
+  const url = chain === 'solana' ? `https://gmgn.ai/sol/token/${address}` : chain === 'bsc' ? `https://gmgn.ai/bsc/token/${address}` : `https://dexscreener.com/robinhood/${address}`;
+  void chrome.tabs.update({ url });
+}
 
 // ── actions ─────────────────────────────────────────────────────────────────
 async function submit() {
-  const { market, account, mint } = state;
-  if (!market || !account || !mint || state.sending) return;
-  const posAtoms = BigInt(state.position?.qty_atoms ?? '0');
-  const amount =
-    state.side === 'buy'
-      ? BigInt(Math.round(parseSol($<HTMLInputElement>('buy-amount').value)! * 1e9))
-      : (posAtoms * BigInt(state.sellPct)) / 100n;
-  if (amount <= 0n) return;
-
+  const m = state.market;
+  if (!m || state.sending) return;
+  const buy = state.side === 'buy';
+  const amount = parseNum($<HTMLInputElement>('amount').value) ?? undefined;
+  if (state.mode !== 'market') {
+    try {
+      await wallet.addOrder({ market: m, kind: state.mode, targetMcap: parseNum($<HTMLInputElement>('trigger-mcap').value) ?? 0, amount, pct: state.sellPct });
+      toast('Order placed. It fills when the market cap crosses your target, even with the panel closed.', 'ok');
+      state.tab = 'orders';
+      render();
+    } catch (e) {
+      toast((e as Error).message, 'fail');
+    }
+    return;
+  }
   state.sending = true;
   render();
-  setResult('Order in flight (simulated network delay)…');
   try {
-    const trade = await placeOrder({
-      account_id: account.id,
-      chain: 'solana',
-      address: mint,
-      side: state.side,
-      amount: amount.toString(),
-      speed: $<HTMLSelectElement>('speed').value as Speed,
-      max_slippage_bps: Number($<HTMLSelectElement>('slippage').value),
-      idempotency_key: `ext-${crypto.randomUUID()}`,
-    });
-    await refreshUser(); // new balance, position and token decimals
-    const msg = resultMessage(trade as unknown as TradeRow, market.symbol, state.token?.decimals ?? 6);
-    setResult(msg.text, msg.ok);
+    const t = await wallet.placeOrder({ market: m, side: state.side, amount, pct: state.sellPct });
+    const c = CHAINS[m.chain];
+    const res = $('result');
+    res.hidden = false;
+    if (t.status === 'filled') {
+      res.className = 'result small ok';
+      res.textContent = buy
+        ? `Bought ${f.qty(t.qtyDelta)} ${t.symbol} for ${f.amount(-t.cashDelta)} ${c.native}. Impact ${(t.impactBps / 100).toFixed(1)}%, slippage ${(t.slippageBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`
+        : `Sold for ${f.amount(t.cashDelta)} ${c.native} (P&L ${f.amount(t.pnl ?? 0)} ${c.native}). Impact ${(t.impactBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`;
+      if (buy) $<HTMLInputElement>('amount').value = '';
+    } else {
+      res.className = 'result small fail';
+      res.textContent = STATUS_TEXT[t.status] ?? t.status;
+    }
   } catch (e) {
-    const code = (e as Error).message;
-    setResult(FRIENDLY[code] ?? `Order failed: ${code}`, false);
+    toast((e as Error).message, 'fail');
   } finally {
     state.sending = false;
     render();
   }
 }
 
-function wire() {
-  $('tab-buy').onclick = () => ((state.side = 'buy'), render());
-  $('tab-sell').onclick = () => ((state.side = 'sell'), render());
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#buy-inputs [data-sol]')) {
-    b.onclick = () => {
-      $<HTMLInputElement>('buy-amount').value = b.dataset.sol!;
-      render();
-    };
-  }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#sell-inputs [data-pct]')) {
-    b.onclick = () => {
-      state.sellPct = Number(b.dataset.pct);
-      document.querySelectorAll('#sell-inputs [data-pct]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      render();
-    };
-  }
-  $('buy-amount').oninput = () => render();
-  $('slippage').onchange = () => render();
-  $('speed').onchange = () => render();
-  $('submit').onclick = submit;
-  $('copy-ca').onclick = () => state.mint && navigator.clipboard.writeText(state.mint);
-
-  $('open-account-btn').onclick = async () => {
-    try {
-      await openPracticeAccount();
-      await refreshUser();
-    } catch (e) {
-      setAuthMsg(`Couldn't open the account: ${(e as Error).message}`);
-    }
-  };
-
-  $<HTMLFormElement>('auth-email').onsubmit = async (ev) => {
-    ev.preventDefault();
-    state.email = $<HTMLInputElement>('email').value.trim();
-    const { error } = await supabase!.auth.signInWithOtp({ email: state.email });
-    if (error) return setAuthMsg(error.message);
-    $('auth-email').hidden = true;
-    $('auth-code').hidden = false;
-    setAuthMsg(`Code sent to ${state.email}.`);
-  };
-  $<HTMLFormElement>('auth-code').onsubmit = async (ev) => {
-    ev.preventDefault();
-    const token = $<HTMLInputElement>('code').value.trim();
-    const { error } = await supabase!.auth.verifyOtp({ email: state.email, token, type: 'email' });
-    if (error) return setAuthMsg(error.message);
-    setAuthMsg('');
-    $('auth-code').hidden = true;
-    $('auth-email').hidden = false;
-  };
-  $('auth-back').onclick = () => {
-    $('auth-code').hidden = true;
-    $('auth-email').hidden = false;
-    setAuthMsg('');
-  };
-  $('sign-out').onclick = () => supabase?.auth.signOut();
-  supabase?.auth.onAuthStateChange(() => void refreshUser().catch(console.error));
+function renderSheet() {
+  const w = state.w!;
+  const c = activeChain();
+  $<HTMLSelectElement>('set-slip').value = String(w.settings.slippageBps);
+  $<HTMLSelectElement>('set-speed').value = w.settings.speed;
+  $('set-presets-unit').textContent = CHAINS[c].native;
+  $<HTMLInputElement>('set-presets').value = w.settings.presets[c].join(', ');
+  $<HTMLInputElement>('set-sell-presets').value = w.settings.sellPresets.join(', ');
+  $('balances').replaceChildren(
+    ...(Object.keys(CHAINS) as Chain[]).map((ch) => {
+      const input = el('input');
+      input.inputMode = 'decimal';
+      input.placeholder = '+ add';
+      const add = el('button', 'btn sm', 'Add');
+      add.onclick = async () => {
+        const v = parseNum(input.value);
+        if (!v) return toast('Enter an amount', 'fail');
+        await wallet.deposit(ch, v).catch((e) => toast(e.message, 'fail'));
+        toast(`Added ${f.amount(v)} paper ${CHAINS[ch].native}`, 'ok');
+        renderSheet();
+      };
+      return el('div', 'bal', '', [chainChip(ch), el('b', '', `${f.amount(w.balances[ch])} ${CHAINS[ch].native}`), input, add]);
+    }),
+  );
 }
 
-function setAuthMsg(text: string) {
-  $('auth-msg').textContent = text;
+function wire() {
+  $('side-buy').onclick = () => ((state.side = 'buy'), renderTradeControls(), render());
+  $('side-sell').onclick = () => ((state.side = 'sell'), renderTradeControls(), render());
+  $('amount').oninput = () => render();
+  $('trigger-mcap').oninput = () => render();
+  $('submit').onclick = () => void submit();
+  $('t-copy').onclick = () => state.market && navigator.clipboard.writeText(state.market.address).then(() => toast('Address copied'));
+  document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => (b.onclick = () => ((state.tab = b.dataset.tab as Tab), renderList())));
+
+  const openSheet = () => (renderSheet(), ($('sheet').hidden = false));
+  $('open-settings').onclick = openSheet;
+  $('wallet-pill').onclick = openSheet;
+  $('meta-slip').onclick = openSheet;
+  $('meta-speed').onclick = openSheet;
+  $('close-settings').onclick = () => ($('sheet').hidden = true);
+  $('sheet').onclick = (e) => e.target === $('sheet') && ($('sheet').hidden = true);
+  $<HTMLSelectElement>('set-slip').onchange = (e) => void wallet.updateSettings({ slippageBps: Number((e.target as HTMLSelectElement).value) });
+  $<HTMLSelectElement>('set-speed').onchange = (e) => void wallet.updateSettings({ speed: (e.target as HTMLSelectElement).value as Speed });
+  const list = (raw: string, max: number) => raw.split(',').map((x) => parseNum(x)).filter((x): x is number => x != null && x <= max).slice(0, 5);
+  $<HTMLInputElement>('set-presets').onchange = (e) => {
+    const v = list((e.target as HTMLInputElement).value, 1e6);
+    if (v.length) void wallet.updateSettings({ presets: { ...state.w!.settings.presets, [activeChain()]: v } });
+  };
+  $<HTMLInputElement>('set-sell-presets').onchange = (e) => {
+    const v = list((e.target as HTMLInputElement).value, 100);
+    if (v.length) void wallet.updateSettings({ sellPresets: v });
+  };
+  $('reset').onclick = async () => {
+    if (!confirm('Reset the paper wallet on every chain? Positions, history and orders are deleted.')) return;
+    await wallet.reset();
+    toast('Paper wallet reset', 'ok');
+    renderSheet();
+  };
+}
+
+async function refreshNative() {
+  await Promise.all((Object.keys(CHAINS) as Chain[]).map(async (c) => {
+    const v = await nativeUsd(c);
+    if (v) state.native[c] = v;
+  }));
+  render();
 }
 
 async function init() {
   wire();
+  state.w = await wallet.load();
+  wallet.onChange((w) => {
+    state.w = w;
+    renderTradeControls();
+    render();
+    if (!$('sheet').hidden) renderSheet();
+  });
   render();
+  void refreshNative();
+
   state.windowId = (await chrome.windows.getCurrent()).id ?? -1;
   chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
     if (windowId === state.windowId) void detect((await chrome.tabs.get(tabId)).url);
@@ -429,11 +550,12 @@ async function init() {
   });
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   await detect(tab?.url);
-  await refreshUser().catch(console.error);
-  // live prices while the panel is visible; DexScreener's free limit is per user IP, so 5 s is safe
-  setInterval(() => {
-    if (!document.hidden && state.mint && !state.sending) refreshMarket(true).catch(console.error);
-  }, 5000);
+
+  const visible = () => !document.hidden;
+  setInterval(() => visible() && void refreshMarket(), 4000);
+  setInterval(() => visible() && void wallet.checkOrders().catch(console.error), 5000);
+  setInterval(() => visible() && void wallet.markPositions().catch(console.error), 15000);
+  setInterval(() => visible() && void refreshNative(), 60000);
 }
 
 void init();

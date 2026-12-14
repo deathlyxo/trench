@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { CHAINS } from './chains.ts';
+import { applyTrade, emptyState, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
+
+const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
+const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
+
+function trade(over: Partial<Trade>): Trade {
+  return {
+    ...TOKEN, id: 'ext-1', ts: 1, side: 'buy', status: 'filled', via: 'market', speed: 'fast', amount: 1,
+    qtyDelta: 0, cashDelta: 0, platformFee: 0, networkFee: 0, impactBps: 0, slippageBps: 0, latencyMs: 0,
+    priceUsd: 1, nativeUsd: 500, mcapUsd: 1e6, synced: false, ...over,
+  };
+}
+
+describe('simulateFill', () => {
+  const fee = CHAINS.bsc.baseFee + CHAINS.bsc.priority.fast;
+
+  it('buys at constant-product price with 1% fee and the chain network fee', () => {
+    const r = simulateFill(POOL, POOL, { chain: 'bsc', side: 'buy', amount: 1, speed: 'fast', maxSlippageBps: 1500, position: 0 });
+    expect(r.status).toBe('filled');
+    expect(r.platformFee).toBeCloseTo(0.01);
+    expect(r.cashDelta).toBeCloseTo(-(1 + fee));
+    // 0.99 in against 100/1M: out = 1M - 100M/100.99
+    expect(r.qtyDelta).toBeCloseTo(1_000_000 - 100_000_000 / 100.99, 3);
+    expect(r.impactBps).toBeGreaterThan(90); // ~0.98%
+  });
+
+  it('fails on slippage when the pool moves against the order, still charging network fee', () => {
+    const moved = { ...POOL, solReserve: 130, tokenReserve: 769_230 }; // price up ~70%
+    const r = simulateFill(POOL, moved, { chain: 'bsc', side: 'buy', amount: 1, speed: 'fast', maxSlippageBps: 1500, position: 0 });
+    expect(r.status).toBe('failed_slippage');
+    expect(r.qtyDelta).toBe(0);
+    expect(r.cashDelta).toBeCloseTo(-fee);
+  });
+
+  it('refuses buys over the 10% pool cap without charging', () => {
+    const r = simulateFill(POOL, POOL, { chain: 'bsc', side: 'buy', amount: 20, speed: 'fast', maxSlippageBps: 10_000, position: 0 });
+    expect(r.status).toBe('failed_pool_cap');
+    expect(r.cashDelta).toBe(0);
+  });
+
+  it('split sells return the same as one sell (no gaming impact)', () => {
+    const whole = quote(POOL, 'solana', 'sell', 50_000, 50_000, 'normal').cashDelta;
+    const a = quote(POOL, 'solana', 'sell', 25_000, 50_000, 'normal').cashDelta;
+    const b = quote(POOL, 'solana', 'sell', 25_000, 25_000, 'normal').cashDelta;
+    const network = CHAINS.solana.baseFee + CHAINS.solana.priority.normal;
+    // the split pays one extra network fee, nothing else
+    expect(a + b).toBeCloseTo(whole - network, 9);
+  });
+
+  it('returns no fill without liquidity', () => {
+    expect(simulateFill({ ...POOL, solReserve: 0 }, POOL, { chain: 'solana', side: 'buy', amount: 1, speed: 'fast', maxSlippageBps: 100, position: 0 }).status).toBe('failed_no_liquidity');
+  });
+});
+
+describe('applyTrade', () => {
+  it('tracks average cost, realised P&L and closes the position on a full sell', () => {
+    const s = emptyState(0);
+    const start = s.balances.bsc;
+    applyTrade(s, trade({ side: 'buy', qtyDelta: 1000, cashDelta: -1 }));
+    applyTrade(s, trade({ side: 'buy', qtyDelta: 1000, cashDelta: -0.5 }));
+    const p = s.positions[posKey('bsc', '0xabc')];
+    expect(p.qty).toBe(2000);
+    expect(p.cost).toBeCloseTo(1.5);
+
+    const half = trade({ side: 'sell', qtyDelta: -1000, cashDelta: 1 });
+    applyTrade(s, half);
+    expect(half.pnl).toBeCloseTo(0.25); // 1 back for half of a 1.5 basis
+    expect(p.cost).toBeCloseTo(0.75);
+
+    s.orders.push({ ...TOKEN, id: 'o', createdAt: 0, kind: 'tp', side: 'sell', targetMcap: 1, dir: 'above', pct: 100, status: 'open' });
+    const rest = trade({ side: 'sell', qtyDelta: -1000, cashDelta: 0.5 });
+    applyTrade(s, rest);
+    expect(rest.pnl).toBeCloseTo(-0.25); // 0.5 back for the remaining 0.75 basis
+    expect(p.qty).toBe(0);
+    expect(p.realised).toBeCloseTo(0); // 1.5 in, 1.5 out
+    expect(p.closedAt).toBeDefined();
+    expect(s.orders[0].status).toBe('cancelled'); // leftover TP/SL go with the position
+    expect(s.balances.bsc).toBeCloseTo(start - 1.5 + 1.5);
+    expect(s.trades).toHaveLength(4);
+  });
+
+  it('charges the network fee on failed slippage without opening a position', () => {
+    const s = emptyState(0);
+    applyTrade(s, trade({ status: 'failed_slippage', cashDelta: -0.0001 }));
+    expect(s.balances.bsc).toBeCloseTo(CHAINS.bsc.start - 0.0001);
+    expect(s.positions).toEqual({});
+  });
+});
+
+describe('precheck', () => {
+  it('rejects buys over balance and sells with no position', () => {
+    const s = emptyState(0);
+    expect(precheck(s, 'solana', 'buy', 0, 'x', 'fast')).toBe('Enter an amount');
+    expect(precheck(s, 'solana', 'buy', CHAINS.solana.start, 'x', 'fast')).toMatch(/Not enough SOL/);
+    expect(precheck(s, 'solana', 'buy', 1, 'x', 'fast')).toBeNull();
+    expect(precheck(s, 'robinhood', 'sell', 1, 'x', 'fast')).toMatch(/don't hold/);
+  });
+});
+
+describe('orders, migration and summary', () => {
+  const base: Order = { ...TOKEN, id: 'o', createdAt: 0, kind: 'sl', side: 'sell', targetMcap: 100, dir: 'below', pct: 100, status: 'open' };
+
+  it('fires orders only when the trigger is crossed', () => {
+    expect(orderHit(base, 101)).toBe(false);
+    expect(orderHit(base, 100)).toBe(true);
+    expect(orderHit({ ...base, dir: 'above' }, 99)).toBe(false);
+    expect(orderHit({ ...base, status: 'cancelled' }, 1)).toBe(false);
+    expect(orderHit(base, null)).toBe(false);
+  });
+
+  it('migrates unknown or old saves to a fresh wallet with every chain', () => {
+    expect(migrate(null, 5).balances).toEqual({ solana: 10, bsc: 1.5, robinhood: 0.4 });
+    const partial = migrate({ schema: 1, balances: { solana: 3 }, settings: { speed: 'turbo' } }, 5);
+    expect(partial.balances).toEqual({ solana: 3, bsc: 1.5, robinhood: 0.4 });
+    expect(partial.settings.speed).toBe('turbo');
+    expect(partial.settings.slippageBps).toBe(1500);
+  });
+
+  it('values open positions at exit value and reports P&L against the start', () => {
+    const s = emptyState(0);
+    applyTrade(s, trade({ side: 'buy', qtyDelta: 9000, cashDelta: -1 }), { pool: POOL, mcapUsd: 1e6 });
+    const sum = summary(s, { solana: 100, bsc: 500, robinhood: 2000 });
+    const exit = exitValue(POOL, 'bsc', 9000, 'fast');
+    expect(sum.valueUsd).toBeCloseTo((s.balances.solana * 100) + (s.balances.bsc * 500) + (s.balances.robinhood * 2000) + exit * 500);
+    expect(sum.openUsd).toBeCloseTo((exit - 1) * 500);
+    expect(sum.winRate).toBeNull();
+  });
+});

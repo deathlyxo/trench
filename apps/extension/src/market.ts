@@ -1,0 +1,283 @@
+// Live market data for Solana, BNB Chain and Robinhood Chain from free APIs (display + local fills).
+// DexScreener first (fast, ~300 req/min); GeckoTerminal as a fallback for pools DexScreener has no reserves for.
+import { EVM_CHAINS, type Chain, type PageToken } from '@trench/shared';
+import type { MarketContext } from '../../../supabase/functions/_shared/market.ts';
+import { CHAINS, normAddress } from './chains.ts';
+
+export type Market = {
+  chain: Chain;
+  /** token address, canonical form */
+  address: string;
+  symbol: string;
+  name: string;
+  image: string;
+  /** reserves to simulate against, in native coin (solReserve: the name fill.ts uses) and tokens */
+  pool: { solReserve: number; tokenReserve: number };
+  priceUsd: number;
+  nativeUsd: number;
+  /** true when reserves are estimated (bonding curve or fallback source), not read from the pool */
+  estimated: boolean;
+  source: 'dexscreener' | 'geckoterminal';
+  context: MarketContext;
+};
+
+type DexPair = {
+  chainId?: string;
+  dexId?: string;
+  pairAddress?: string;
+  baseToken?: { address?: string; symbol?: string; name?: string };
+  quoteToken?: { address?: string; symbol?: string };
+  priceUsd?: string;
+  priceNative?: string;
+  liquidity?: { usd?: number; base?: number; quote?: number };
+  marketCap?: number;
+  fdv?: number;
+  pairCreatedAt?: number;
+  priceChange?: { m5?: number; h1?: number };
+  txns?: { m5?: { buys?: number; sells?: number } };
+  volume?: { h1?: number };
+  info?: { imageUrl?: string };
+};
+
+// Pump.fun bonding curve (same constants as supabase/functions/_shared/market.ts).
+const PUMP_K = 30 * 1_073_000_000;
+const PUMP_VIRTUAL_SOL = 30;
+const STABLES = /^(USDC|USDT|USD1|USDG|FDUSD|DAI|USDC\.E|BUSD)$/i;
+
+const num = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const text = (v: unknown, max: number) => String(v ?? '').slice(0, max); // attacker-controlled: plain text only
+const safeImage = (u: unknown) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
+
+const isNativeQuote = (chain: Chain, address: string | undefined) =>
+  Boolean(address) && CHAINS[chain].nativeQuotes.includes(normAddress(chain, address!));
+
+/**
+ * Picks the deepest pool for `token` and turns it into native-denominated reserves.
+ * Works for any quote token: a constant-product pool holds equal value on both sides,
+ * so the native-equivalent reserve is the token reserve times the token's native price.
+ */
+export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nativeUsdFallback: number | null, now = Date.now()): Market | null {
+  if (!Array.isArray(pairs)) return null;
+  const want = normAddress(chain, token);
+  const candidates: { p: DexPair; solReserve: number; tokenReserve: number; nativeUsd: number; estimated: boolean }[] = [];
+
+  for (const p of pairs as DexPair[]) {
+    if (!p?.baseToken?.address || normAddress(chain, p.baseToken.address) !== want) continue;
+    const priceUsd = Number(p.priceUsd);
+    if (!(priceUsd > 0)) continue;
+    const nativeQuote = isNativeQuote(chain, p.quoteToken?.address);
+    const nativeUsd = nativeQuote && Number(p.priceNative) > 0 ? priceUsd / Number(p.priceNative) : nativeUsdFallback ?? 0;
+    if (!(nativeUsd > 0)) continue;
+    const priceNative = priceUsd / nativeUsd;
+    const base = Number(p.liquidity?.base);
+    const quote = Number(p.liquidity?.quote);
+
+    if (base > 0 && (quote > 0 || Number(p.liquidity?.usd) > 0)) {
+      const solReserve = nativeQuote && quote > 0 ? quote : base * priceNative;
+      candidates.push({ p, solReserve, tokenReserve: base, nativeUsd, estimated: false });
+    } else if (chain === 'solana' && p.dexId === 'pumpfun' && nativeQuote) {
+      candidates.push({ p, solReserve: Math.sqrt(PUMP_K * priceNative), tokenReserve: Math.sqrt(PUMP_K / priceNative), nativeUsd, estimated: true });
+    }
+  }
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => b.solReserve - a.solReserve);
+  const best = candidates[0];
+  const p = best.p;
+  const onCurve = best.estimated;
+  return {
+    chain,
+    address: want,
+    symbol: text(p.baseToken?.symbol, 32),
+    name: text(p.baseToken?.name, 64),
+    image: safeImage(p.info?.imageUrl),
+    pool: { solReserve: best.solReserve, tokenReserve: best.tokenReserve },
+    priceUsd: Number(p.priceUsd),
+    nativeUsd: best.nativeUsd,
+    estimated: onCurve,
+    source: 'dexscreener',
+    context: {
+      mcap_usd: num(p.marketCap ?? p.fdv),
+      // real SOL on the curve, both sides; never negative (a coin below the curve's start price has ~no real SOL in it)
+      liq_usd: onCurve ? num(Math.max(0, 2 * (best.solReserve - PUMP_VIRTUAL_SOL) * best.nativeUsd)) : num(p.liquidity?.usd),
+      age_s: p.pairCreatedAt ? Math.max(0, Math.round((now - p.pairCreatedAt) / 1000)) : null,
+      chg_m5_pct: num(p.priceChange?.m5),
+      chg_h1_pct: num(p.priceChange?.h1),
+      buys_m5: num(p.txns?.m5?.buys),
+      sells_m5: num(p.txns?.m5?.sells),
+      vol_h1_usd: num(p.volume?.h1),
+      dex: text(p.dexId, 32),
+      pair: text(p.pairAddress, 80),
+    },
+  };
+}
+
+type GtPool = {
+  attributes?: {
+    address?: string;
+    reserve_in_usd?: string;
+    base_token_price_usd?: string;
+    base_token_price_native_currency?: string;
+    market_cap_usd?: string | null;
+    fdv_usd?: string;
+    pool_created_at?: string;
+    price_change_percentage?: { m5?: string; h1?: string };
+    transactions?: { m5?: { buys?: number; sells?: number } };
+    volume_usd?: { h1?: string };
+  };
+  relationships?: { base_token?: { data?: { id?: string } }; dex?: { data?: { id?: string } } };
+};
+type GtToken = { id?: string; attributes?: { name?: string; symbol?: string; image_url?: string } };
+
+/** Fallback for pools DexScreener can't size (e.g. four.meme curves): a constant-product pool with GeckoTerminal's depth. */
+export function marketFromGecko(chain: Chain, json: unknown, token: string, now = Date.now()): Market | null {
+  const body = json as { data?: GtPool[]; included?: GtToken[] } | null;
+  const want = normAddress(chain, token);
+  const pools = (body?.data ?? []).filter((p) => {
+    const id = p.relationships?.base_token?.data?.id ?? '';
+    return normAddress(chain, id.slice(id.indexOf('_') + 1)) === want;
+  });
+  pools.sort((a, b) => Number(b.attributes?.reserve_in_usd) - Number(a.attributes?.reserve_in_usd));
+  const a = pools[0]?.attributes;
+  if (!a) return null;
+  const priceUsd = Number(a.base_token_price_usd);
+  const priceNative = Number(a.base_token_price_native_currency);
+  const reserveUsd = Number(a.reserve_in_usd);
+  if (!(priceUsd > 0 && priceNative > 0 && reserveUsd > 0)) return null;
+  const nativeUsd = priceUsd / priceNative;
+  const solReserve = reserveUsd / 2 / nativeUsd;
+  const meta = body?.included?.find((t) => t.id === pools[0].relationships?.base_token?.data?.id)?.attributes;
+  return {
+    chain,
+    address: want,
+    symbol: text(meta?.symbol, 32),
+    name: text(meta?.name, 64),
+    image: meta?.image_url && meta.image_url !== 'missing.png' ? safeImage(meta.image_url) : '',
+    pool: { solReserve, tokenReserve: solReserve / priceNative },
+    priceUsd,
+    nativeUsd,
+    estimated: true,
+    source: 'geckoterminal',
+    context: {
+      mcap_usd: num(a.market_cap_usd ?? a.fdv_usd),
+      liq_usd: reserveUsd,
+      age_s: a.pool_created_at ? Math.max(0, Math.round((now - Date.parse(a.pool_created_at)) / 1000)) : null,
+      chg_m5_pct: num(a.price_change_percentage?.m5),
+      chg_h1_pct: num(a.price_change_percentage?.h1),
+      buys_m5: num(a.transactions?.m5?.buys),
+      sells_m5: num(a.transactions?.m5?.sells),
+      vol_h1_usd: num(a.volume_usd?.h1),
+      dex: text(pools[0].relationships?.dex?.data?.id, 32),
+      pair: text(a.address, 80),
+    },
+  };
+}
+
+/** A pair page's token: the side that isn't the native coin or a stablecoin. */
+export function tokenFromPair(chain: Chain, json: unknown): string | null {
+  const body = json as { pairs?: DexPair[] | null; pair?: DexPair | null } | null;
+  const p = body?.pairs?.[0] ?? body?.pair;
+  if (!p?.baseToken?.address) return null;
+  const baseIsQuoteLike = isNativeQuote(chain, p.baseToken.address) || STABLES.test(p.baseToken.symbol ?? '');
+  const addr = baseIsQuoteLike && p.quoteToken?.address ? p.quoteToken.address : p.baseToken.address;
+  return normAddress(chain, addr);
+}
+
+// ── I/O ─────────────────────────────────────────────────────────────────────
+
+const DS = 'https://api.dexscreener.com';
+const GT = 'https://api.geckoterminal.com/api/v2';
+
+async function getJson(url: string): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`${new URL(url).hostname} ${res.status}`);
+  return res.json();
+}
+
+const nativeCache = new Map<Chain, { at: number; usd: number }>();
+
+/** USD price of a chain's native coin, from its deepest wrapped-native/stablecoin pair. Cached 60 s. */
+export async function nativeUsd(chain: Chain): Promise<number | null> {
+  const hit = nativeCache.get(chain);
+  if (hit && Date.now() - hit.at < 60_000) return hit.usd;
+  try {
+    const c = CHAINS[chain];
+    const pairs = (await getJson(`${DS}/tokens/v1/${c.ds}/${c.wrapped}`)) as DexPair[];
+    const best = (Array.isArray(pairs) ? pairs : [])
+      .filter((p) => normAddress(chain, p.baseToken?.address ?? '') === c.wrapped && STABLES.test(p.quoteToken?.symbol ?? ''))
+      .sort((a, b) => Number(b.liquidity?.usd) - Number(a.liquidity?.usd))[0];
+    const usd = Number(best?.priceUsd);
+    if (usd > 0) {
+      nativeCache.set(chain, { at: Date.now(), usd });
+      return usd;
+    }
+  } catch {
+    /* fall through to the stale value */
+  }
+  return hit?.usd ?? null;
+}
+
+const marketCache = new Map<string, { at: number; market: Market | null }>();
+
+/** Live market for a token. `fresh` skips the 2 s cache (use it right before a fill). */
+export async function fetchMarket(chain: Chain, token: string, fresh = false): Promise<Market | null> {
+  const key = `${chain}:${normAddress(chain, token)}`;
+  const hit = marketCache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < 2000) return hit.market;
+  const c = CHAINS[chain];
+  const [pairs, nUsd] = await Promise.all([getJson(`${DS}/tokens/v1/${c.ds}/${token}`), nativeUsd(chain)]);
+  let market = marketFromPairs(chain, pairs, token, nUsd);
+  if (!market) {
+    try {
+      market = marketFromGecko(chain, await getJson(`${GT}/networks/${c.gt}/tokens/${token}/pools?include=base_token`), token);
+    } catch {
+      market = null;
+    }
+  }
+  marketCache.set(key, { at: Date.now(), market });
+  return market;
+}
+
+/** Many prices at once (portfolio, orders). Returns chain:address → Market. DexScreener only, 30 per request. */
+export async function fetchMarkets(items: { chain: Chain; address: string }[]): Promise<Map<string, Market>> {
+  const out = new Map<string, Market>();
+  const byChain = new Map<Chain, string[]>();
+  for (const i of items) byChain.set(i.chain, [...new Set([...(byChain.get(i.chain) ?? []), normAddress(i.chain, i.address)])]);
+  await Promise.all(
+    [...byChain].map(async ([chain, addrs]) => {
+      const nUsd = await nativeUsd(chain);
+      for (let i = 0; i < addrs.length; i += 30) {
+        const chunk = addrs.slice(i, i + 30);
+        const pairs = await getJson(`${DS}/tokens/v1/${CHAINS[chain].ds}/${chunk.join(',')}`).catch(() => []);
+        for (const a of chunk) {
+          const m = marketFromPairs(chain, pairs, a, nUsd);
+          if (m) {
+            out.set(`${chain}:${a}`, m);
+            marketCache.set(`${chain}:${a}`, { at: Date.now(), market: m });
+          }
+        }
+      }
+    }),
+  );
+  return out;
+}
+
+/** Turns what the page URL shows (token, pair, or an EVM address on an unnamed chain) into a tradable token. */
+export async function resolvePage(page: PageToken): Promise<{ chain: Chain; address: string } | null> {
+  const chains = page.chain === 'evm' ? EVM_CHAINS : [page.chain];
+  for (const chain of chains) {
+    const c = CHAINS[chain];
+    if (page.kind === 'pair_or_token') {
+      const pair = await getJson(`${DS}/latest/dex/pairs/${c.ds}/${page.address}`).catch(() => null);
+      const token = tokenFromPair(chain, pair);
+      if (token) return { chain, address: token };
+    }
+    // a token address: on a single known chain trust it, on an unnamed EVM chain confirm it trades there
+    if (page.address.length <= 44 && (chains.length === 1 || (await fetchMarket(chain, page.address).catch(() => null)))) {
+      return { chain, address: normAddress(chain, page.address) };
+    }
+  }
+  return null;
+}

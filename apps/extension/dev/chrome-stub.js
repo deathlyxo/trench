@@ -1,16 +1,34 @@
 // Minimal fake of the chrome.* APIs the panel uses. The active tab URL comes from ?url=
+// Storage persists in the preview page's localStorage so a reload keeps the paper wallet.
 (() => {
   const url = new URLSearchParams(location.search).get('url') ?? 'https://pump.fun/';
-  const store = {};
   const noop = { addListener() {} };
+  const changeListeners = [];
+  const read = (k) => {
+    const raw = localStorage.getItem(`stub:${k}`);
+    return raw == null ? undefined : JSON.parse(raw);
+  };
   window.chrome = {
     windows: { getCurrent: async () => ({ id: 1 }) },
-    tabs: { query: async () => [{ id: 1, url }], get: async () => ({ id: 1, url }), onActivated: noop, onUpdated: noop },
+    tabs: {
+      query: async () => [{ id: 1, url }],
+      get: async () => ({ id: 1, url }),
+      update: async ({ url: next }) => (location.search = `?url=${encodeURIComponent(next)}`),
+      onActivated: noop,
+      onUpdated: noop,
+    },
     storage: {
+      onChanged: { addListener: (fn) => changeListeners.push(fn) },
       local: {
-        get: async (k) => ({ [k]: store[k] }),
-        set: async (o) => Object.assign(store, o),
-        remove: async (k) => delete store[k],
+        get: async (k) => ({ [k]: read(k) }),
+        set: async (o) => {
+          for (const [k, v] of Object.entries(o)) {
+            const oldValue = read(k);
+            localStorage.setItem(`stub:${k}`, JSON.stringify(v));
+            changeListeners.forEach((fn) => fn({ [k]: { oldValue, newValue: v } }, 'local'));
+          }
+        },
+        remove: async (k) => localStorage.removeItem(`stub:${k}`),
       },
     },
   };

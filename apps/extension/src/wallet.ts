@@ -1,0 +1,195 @@
+// The local paper wallet: chrome.storage.local + a Web Lock, so the side panel and the background
+// order checker (separate contexts of the same extension) never overwrite each other's writes.
+import type { Chain } from '@trench/shared';
+import { latencyMs, type Speed } from '../../../supabase/functions/_shared/fill.ts';
+import { CHAINS } from './chains.ts';
+import {
+  applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill,
+  type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
+} from './ledger.ts';
+import { fetchMarket, fetchMarkets, type Market } from './market.ts';
+
+const KEY = 'trench.paper';
+
+export async function load(): Promise<WalletState> {
+  const got = (await chrome.storage.local.get(KEY)) as Record<string, unknown>;
+  return migrate(got[KEY]);
+}
+
+/** Read-modify-write under one lock shared by every extension context. */
+async function mutate<T>(fn: (s: WalletState) => T): Promise<T> {
+  return navigator.locks.request(KEY, async () => {
+    const s = await load();
+    const result = fn(s);
+    await chrome.storage.local.set({ [KEY]: s });
+    return result;
+  });
+}
+
+/** Fires in every open extension page whenever the wallet changes (including fills from the background). */
+export function onChange(cb: (s: WalletState) => void) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[KEY]) cb(migrate(changes[KEY].newValue));
+  });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const meta = (m: Market) => ({ chain: m.chain, address: m.address, symbol: m.symbol, name: m.name, image: m.image });
+
+export type OrderInput = {
+  market: Market;
+  side: Side;
+  /** buy: native to spend */
+  amount?: number;
+  /** sell: % of the position (1–100) */
+  pct?: number;
+  via?: Via;
+  speed?: Speed;
+  slippageBps?: number;
+};
+
+/**
+ * Market order, like a real swap: quote at `market`, wait the speed's latency, re-read the live pool, then fill
+ * (or fail on slippage / pool cap). Rejected up front (nothing recorded) if the balance or position can't cover it.
+ */
+export async function placeOrder(input: OrderInput): Promise<Trade> {
+  const { market: ref, side } = input;
+  const s0 = await load();
+  const speed = input.speed ?? s0.settings.speed;
+  const slippageBps = input.slippageBps ?? s0.settings.slippageBps;
+  const held = s0.positions[posKey(ref.chain, ref.address)]?.qty ?? 0;
+  const amount = side === 'buy' ? input.amount ?? 0 : (held * Math.min(100, input.pct ?? 0)) / 100;
+  const early = precheck(s0, ref.chain, side, amount, ref.address, speed);
+  if (early) throw new Error(early);
+
+  const latency = latencyMs(speed);
+  await sleep(latency);
+  const live = (await fetchMarket(ref.chain, ref.address, true).catch(() => null)) ?? null;
+
+  return mutate((s) => {
+    // the balance or position may have changed while the order was in flight (another fill, the background)
+    const position = s.positions[posKey(ref.chain, ref.address)]?.qty ?? 0;
+    const finalAmount = side === 'buy' ? amount : Math.min(amount, position);
+    const late = precheck(s, ref.chain, side, finalAmount, ref.address, speed);
+    if (late) throw new Error(late);
+    const pool = live ?? ref;
+    const fill = live
+      ? simulateFill({ ...ref.pool, decimals: 0 }, { ...live.pool, decimals: 0 }, { chain: ref.chain, side, amount: finalAmount, speed, maxSlippageBps: slippageBps, position })
+      : ({ status: 'failed_no_liquidity', qtyDelta: 0, cashDelta: 0, platformFee: 0, networkFee: 0, impactBps: 0, slippageBps: 0 } as const);
+    const trade: Trade = {
+      ...meta(ref),
+      id: `ext-${crypto.randomUUID()}`,
+      ts: Date.now(),
+      side,
+      via: input.via ?? 'market',
+      speed,
+      amount: finalAmount,
+      ...fill,
+      latencyMs: latency,
+      priceUsd: pool.priceUsd,
+      nativeUsd: pool.nativeUsd,
+      mcapUsd: pool.context.mcap_usd,
+      synced: false,
+    };
+    applyTrade(s, trade, { pool: pool.pool, mcapUsd: pool.context.mcap_usd });
+    return trade;
+  });
+}
+
+export type NewOrder = { market: Market; kind: OrderKind; targetMcap: number; amount?: number; pct?: number };
+
+export function addOrder(o: NewOrder): Promise<Order> {
+  const current = o.market.context.mcap_usd ?? 0;
+  const side: Side = o.kind === 'limit' ? 'buy' : 'sell';
+  return mutate((s) => {
+    if (side === 'buy' && !((o.amount ?? 0) > 0)) throw new Error('Enter an amount');
+    if (side === 'buy' && (o.amount ?? 0) > s.balances[o.market.chain]) throw new Error(`Not enough ${CHAINS[o.market.chain].native}`);
+    if (side === 'sell' && !((s.positions[posKey(o.market.chain, o.market.address)]?.qty ?? 0) > 0)) throw new Error("You don't hold this token");
+    if (side === 'sell' && !((o.pct ?? 0) > 0)) throw new Error('Choose how much to sell');
+    if (!(o.targetMcap > 0)) throw new Error('Enter a target market cap');
+    const order: Order = {
+      ...meta(o.market),
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      kind: o.kind,
+      side,
+      targetMcap: o.targetMcap,
+      dir: o.kind === 'tp' ? 'above' : o.kind === 'sl' ? 'below' : o.targetMcap < current ? 'below' : 'above',
+      amount: side === 'buy' ? o.amount : undefined,
+      pct: side === 'sell' ? Math.min(100, o.pct ?? 100) : undefined,
+      status: 'open',
+    };
+    s.orders.unshift(order);
+    if (s.orders.length > 500) s.orders.length = 500;
+    return order;
+  });
+}
+
+export const cancelOrder = (id: string) =>
+  mutate((s) => {
+    const o = s.orders.find((x) => x.id === id);
+    if (o?.status === 'open') Object.assign(o, { status: 'cancelled', closedAt: Date.now() });
+  });
+
+/** Fires open limit / TP / SL orders whose trigger was crossed. Safe to call from any context: one runner at a time. */
+export async function checkOrders(): Promise<void> {
+  await navigator.locks.request(`${KEY}.orders`, { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    const open = (await load()).orders.filter((o) => o.status === 'open');
+    if (!open.length) return;
+    const markets = await fetchMarkets(open);
+    for (const o of open) {
+      const m = markets.get(`${o.chain}:${o.address}`);
+      if (!m || !orderHit(o, m.context.mcap_usd)) continue;
+      // the order may have been cancelled (or its position closed) since we read it
+      if ((await load()).orders.find((x) => x.id === o.id)?.status !== 'open') continue;
+      let result: { tradeId?: string; error?: string; ok: boolean };
+      try {
+        const t = await placeOrder({ market: m, side: o.side, amount: o.amount, pct: o.pct, via: o.kind });
+        result = { tradeId: t.id, ok: t.status === 'filled', error: t.status === 'filled' ? undefined : t.status };
+      } catch (e) {
+        result = { ok: false, error: (e as Error).message };
+      }
+      await mutate((s) => {
+        const x = s.orders.find((y) => y.id === o.id);
+        if (x) Object.assign(x, { status: result.ok ? 'filled' : 'failed', closedAt: Date.now(), tradeId: result.tradeId, error: result.error });
+      });
+    }
+  });
+}
+
+/** Refreshes open positions' prices and pools, for portfolio value and exit value. */
+export async function markPositions(): Promise<void> {
+  const open = Object.values((await load()).positions).filter((p) => p.qty > 0);
+  if (!open.length) return;
+  const markets = await fetchMarkets(open);
+  if (!markets.size) return;
+  await mutate((s) => {
+    for (const p of Object.values(s.positions)) {
+      const m = markets.get(`${p.chain}:${p.address}`);
+      if (!m) continue;
+      Object.assign(p, { lastPriceUsd: m.priceUsd, lastNativeUsd: m.nativeUsd, lastMcapUsd: m.context.mcap_usd ?? undefined, lastPool: m.pool });
+      if (!p.image && m.image) p.image = m.image;
+    }
+  });
+}
+
+export const deposit = (chain: Chain, amount: number) =>
+  mutate((s) => {
+    if (!(amount > 0) || amount > 1e9) throw new Error('Enter an amount');
+    s.balances[chain] += amount;
+    s.start[chain] += amount; // top-ups are not profit
+  });
+
+/** Wipes balances, positions, trades and orders. Settings are kept. */
+export const reset = (start?: Partial<Record<Chain, number>>) =>
+  mutate((s) => {
+    const fresh = emptyState();
+    for (const c of Object.keys(fresh.balances) as Chain[]) {
+      const v = start?.[c];
+      if (v != null && v >= 0 && v <= 1e9) fresh.balances[c] = fresh.start[c] = v;
+    }
+    Object.assign(s, { ...fresh, settings: s.settings });
+  });
+
+export const updateSettings = (patch: Partial<WalletState['settings']>) => mutate((s) => void Object.assign(s.settings, patch));

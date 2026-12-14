@@ -1,0 +1,280 @@
+// Local paper ledger: pure state + fill maths, no I/O, so it is unit-tested.
+// Same rules as the server (supabase/functions/_shared/fill.ts): constant-product fills that can't be gamed by
+// splitting orders, 1% platform fee, 10% pool cap, failed-slippage transactions still pay the network fee.
+// Amounts are floats in UI units (native coin, whole tokens). Every trade keeps an idempotency key and a
+// `synced` flag so it can be replayed into the HQ ledger once the site is live.
+import type { Chain } from '@trench/shared';
+import { MAX_POOL_SHARE, PLATFORM_FEE_BPS, swapOut, type Pool, type Speed } from '../../../supabase/functions/_shared/fill.ts';
+import { CHAINS } from './chains.ts';
+
+export const SCHEMA = 1;
+export const PLATFORM_FEE = Number(PLATFORM_FEE_BPS) / 10_000;
+
+export type Side = 'buy' | 'sell';
+export type Via = 'market' | 'quick' | 'limit' | 'tp' | 'sl';
+export type TradeStatus = 'filled' | 'failed_slippage' | 'failed_pool_cap' | 'failed_no_liquidity' | 'failed_insufficient';
+
+export type TokenMeta = { chain: Chain; address: string; symbol: string; name: string; image: string };
+
+export type Position = TokenMeta & {
+  qty: number;
+  /** native spent on what is still held (average cost), fees included */
+  cost: number;
+  realised: number;
+  bought: number;
+  sold: number;
+  buys: number;
+  sells: number;
+  openedAt: number;
+  closedAt?: number;
+  lastPriceUsd?: number;
+  lastNativeUsd?: number;
+  lastMcapUsd?: number;
+  /** pool at last mark, for exit value */
+  lastPool?: { solReserve: number; tokenReserve: number };
+};
+
+export type Trade = TokenMeta & {
+  /** idempotency key, also the id the HQ ledger will receive */
+  id: string;
+  ts: number;
+  side: Side;
+  status: TradeStatus;
+  via: Via;
+  speed: Speed;
+  /** buy: native to spend; sell: tokens to sell */
+  amount: number;
+  qtyDelta: number;
+  cashDelta: number;
+  platformFee: number;
+  networkFee: number;
+  impactBps: number;
+  slippageBps: number;
+  latencyMs: number;
+  priceUsd: number;
+  nativeUsd: number;
+  mcapUsd: number | null;
+  /** buys: none; sells: realised P&L in native */
+  pnl?: number;
+  synced: boolean;
+};
+
+export type OrderKind = 'limit' | 'tp' | 'sl';
+export type Order = TokenMeta & {
+  id: string;
+  createdAt: number;
+  kind: OrderKind;
+  side: Side;
+  /** fires when market cap crosses this (USD) */
+  targetMcap: number;
+  dir: 'below' | 'above';
+  /** buy: native to spend */
+  amount?: number;
+  /** sell: % of the position */
+  pct?: number;
+  status: 'open' | 'filled' | 'failed' | 'cancelled';
+  closedAt?: number;
+  tradeId?: string;
+  error?: string;
+};
+
+export type Settings = {
+  slippageBps: number;
+  speed: Speed;
+  presets: Record<Chain, number[]>;
+  sellPresets: number[];
+  /** chain shown when no token page is open */
+  homeChain: Chain;
+};
+
+export type WalletState = {
+  schema: number;
+  createdAt: number;
+  balances: Record<Chain, number>;
+  start: Record<Chain, number>;
+  positions: Record<string, Position>;
+  trades: Trade[];
+  orders: Order[];
+  settings: Settings;
+};
+
+const CHAIN_IDS = Object.keys(CHAINS) as Chain[];
+const perChain = <T>(f: (c: Chain) => T) => Object.fromEntries(CHAIN_IDS.map((c) => [c, f(c)])) as Record<Chain, T>;
+
+export function emptyState(now = Date.now()): WalletState {
+  return {
+    schema: SCHEMA,
+    createdAt: now,
+    balances: perChain((c) => CHAINS[c].start),
+    start: perChain((c) => CHAINS[c].start),
+    positions: {},
+    trades: [],
+    orders: [],
+    settings: { slippageBps: 1500, speed: 'fast', presets: perChain((c) => CHAINS[c].presets.slice()), sellPresets: [25, 50, 75, 100], homeChain: 'solana' },
+  };
+}
+
+/** Loads saved state, filling in anything added since it was written (new chains, new settings). */
+export function migrate(saved: unknown, now = Date.now()): WalletState {
+  const d = emptyState(now);
+  const s = saved as Partial<WalletState> | null;
+  if (!s || typeof s !== 'object' || s.schema !== SCHEMA) return d;
+  return {
+    ...d,
+    ...s,
+    balances: { ...d.balances, ...s.balances },
+    start: { ...d.start, ...s.start },
+    settings: { ...d.settings, ...s.settings, presets: { ...d.settings.presets, ...s.settings?.presets } },
+    positions: s.positions ?? {},
+    trades: s.trades ?? [],
+    orders: s.orders ?? [],
+  };
+}
+
+export const posKey = (chain: Chain, address: string) => `${chain}:${address}`;
+
+export type FillRequest = {
+  chain: Chain;
+  side: Side;
+  amount: number;
+  speed: Speed;
+  maxSlippageBps: number;
+  /** tokens already held (sells: the position; buys: counts toward cumulative impact and the pool cap) */
+  position: number;
+};
+
+export type FillResult = Pick<Trade, 'status' | 'qtyDelta' | 'cashDelta' | 'platformFee' | 'networkFee' | 'impactBps' | 'slippageBps'>;
+
+/**
+ * @param ref  pool when the order was placed (the user's quote)
+ * @param live pool after the simulated latency (what actually fills)
+ */
+export function simulateFill(ref: Pool, live: Pool, req: FillRequest): FillResult {
+  const network = CHAINS[req.chain].baseFee + CHAINS[req.chain].priority[req.speed];
+  const none: FillResult = { status: 'failed_no_liquidity', qtyDelta: 0, cashDelta: 0, platformFee: 0, networkFee: 0, impactBps: 0, slippageBps: 0 };
+  if (!(req.amount > 0) || !(live.solReserve > 0 && live.tokenReserve > 0 && ref.solReserve > 0 && ref.tokenReserve > 0)) return none;
+
+  const fee = req.side === 'buy' ? req.amount * PLATFORM_FEE : 0;
+  const amountIn = req.side === 'buy' ? req.amount - fee : req.amount;
+  const expected = swapOut(ref, req.side, amountIn, req.position);
+  const got = swapOut(live, req.side, amountIn, req.position);
+  const slippageBps = expected > 0 ? Math.round(((expected - got) / expected) * 10_000) : 0;
+
+  if (req.side === 'buy' && req.position + got > live.tokenReserve * MAX_POOL_SHARE) {
+    return { ...none, status: 'failed_pool_cap', slippageBps };
+  }
+  if (got <= 0 || got < expected * (1 - req.maxSlippageBps / 10_000)) {
+    return { ...none, status: 'failed_slippage', cashDelta: -network, networkFee: network, slippageBps };
+  }
+  const spot = req.side === 'buy' ? live.tokenReserve / live.solReserve : live.solReserve / live.tokenReserve;
+  const impactBps = Math.round((1 - got / amountIn / spot) * 10_000);
+
+  if (req.side === 'buy') {
+    return { status: 'filled', qtyDelta: got, cashDelta: -(req.amount + network), platformFee: fee, networkFee: network, impactBps, slippageBps };
+  }
+  const sellFee = got * PLATFORM_FEE;
+  return { status: 'filled', qtyDelta: -req.amount, cashDelta: got - sellFee - network, platformFee: sellFee, networkFee: network, impactBps, slippageBps };
+}
+
+/** Quote for the panel (no latency, no slippage): what the order would return right now. */
+export function quote(pool: Pool, chain: Chain, side: Side, amount: number, position: number, speed: Speed) {
+  const r = simulateFill(pool, pool, { chain, side, amount, speed, maxSlippageBps: 10_000, position });
+  return { ...r, out: side === 'buy' ? r.qtyDelta : r.cashDelta };
+}
+
+/** What selling the whole position would return now, after fees (native). */
+export function exitValue(pool: Pool, chain: Chain, qty: number, speed: Speed): number {
+  if (!(qty > 0)) return 0;
+  return Math.max(0, quote(pool, chain, 'sell', qty, qty, speed).cashDelta);
+}
+
+/** Checks done before any "sending" (a real terminal refuses these up front, nothing charged). */
+export function precheck(s: WalletState, chain: Chain, side: Side, amount: number, address: string, speed: Speed): string | null {
+  if (!(amount > 0)) return 'Enter an amount';
+  const network = CHAINS[chain].baseFee + CHAINS[chain].priority[speed];
+  if (side === 'buy' && amount + network > s.balances[chain] + 1e-12) return `Not enough ${CHAINS[chain].native}`;
+  if (side === 'sell') {
+    const p = s.positions[posKey(chain, address)];
+    if (!p || p.qty <= 0) return "You don't hold this token";
+    if (s.balances[chain] < network) return `Not enough ${CHAINS[chain].native} for the network fee`;
+  }
+  return null;
+}
+
+/** Applies a finished fill (or a failed one that paid fees) to the state. Mutates and returns `s`. */
+export function applyTrade(s: WalletState, trade: Trade, mark?: { pool: Position['lastPool']; mcapUsd: number | null }): WalletState {
+  s.balances[trade.chain] += trade.cashDelta;
+  if (trade.status === 'filled') {
+    const key = posKey(trade.chain, trade.address);
+    const p: Position = s.positions[key] ?? {
+      chain: trade.chain, address: trade.address, symbol: trade.symbol, name: trade.name, image: trade.image,
+      qty: 0, cost: 0, realised: 0, bought: 0, sold: 0, buys: 0, sells: 0, openedAt: trade.ts,
+    };
+    Object.assign(p, { symbol: trade.symbol, name: trade.name, image: trade.image || p.image });
+    if (trade.side === 'buy') {
+      if (p.qty <= 0) { p.openedAt = trade.ts; delete p.closedAt; }
+      p.qty += trade.qtyDelta;
+      p.cost += -trade.cashDelta;
+      p.bought += -trade.cashDelta;
+      p.buys++;
+    } else {
+      const sold = -trade.qtyDelta;
+      const frac = p.qty > 0 ? Math.min(1, sold / p.qty) : 1;
+      const basis = p.cost * frac;
+      trade.pnl = trade.cashDelta - basis;
+      p.realised += trade.pnl;
+      p.sold += trade.cashDelta;
+      p.cost -= basis;
+      p.qty -= sold;
+      p.sells++;
+      if (frac >= 0.999999 || p.qty <= (p.qty + sold) * 1e-9) {
+        p.qty = 0;
+        p.cost = 0;
+        p.closedAt = trade.ts;
+        // a closed position cancels its remaining take-profit / stop-loss orders
+        for (const o of s.orders) {
+          if (o.status === 'open' && o.side === 'sell' && o.chain === trade.chain && o.address === trade.address) {
+            o.status = 'cancelled';
+            o.closedAt = trade.ts;
+          }
+        }
+      }
+    }
+    p.lastPriceUsd = trade.priceUsd;
+    p.lastNativeUsd = trade.nativeUsd;
+    if (mark) { p.lastPool = mark.pool; p.lastMcapUsd = mark.mcapUsd ?? undefined; }
+    s.positions[key] = p;
+  }
+  s.trades.unshift(trade);
+  if (s.trades.length > 2000) s.trades.length = 2000;
+  return s;
+}
+
+/** Should this open order fire at the given market cap? */
+export const orderHit = (o: Order, mcapUsd: number | null) =>
+  o.status === 'open' && mcapUsd != null && (o.dir === 'below' ? mcapUsd <= o.targetMcap : mcapUsd >= o.targetMcap);
+
+export type Summary = { valueUsd: number; startUsd: number; pnlUsd: number; openUsd: number; realisedUsd: number; winRate: number | null; closed: number };
+
+/** Portfolio totals in USD at the given native prices. Open positions are valued at what selling them would return. */
+export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>>): Summary {
+  let valueUsd = 0, startUsd = 0, openUsd = 0, realisedUsd = 0, wins = 0, closed = 0;
+  for (const c of CHAIN_IDS) {
+    const n = nativeUsd[c] ?? 0;
+    valueUsd += s.balances[c] * n;
+    startUsd += s.start[c] * n;
+  }
+  for (const p of Object.values(s.positions)) {
+    const n = nativeUsd[p.chain] ?? p.lastNativeUsd ?? 0;
+    realisedUsd += p.realised * n;
+    if (p.qty > 0) {
+      const exit = p.lastPool ? exitValue({ ...p.lastPool, decimals: 0 }, p.chain, p.qty, s.settings.speed) : 0;
+      valueUsd += exit * n;
+      openUsd += (exit - p.cost) * n;
+    } else if (p.sells > 0) {
+      closed++;
+      if (p.realised > 0) wins++;
+    }
+  }
+  return { valueUsd, startUsd, pnlUsd: valueUsd - startUsd, openUsd, realisedUsd, winRate: closed ? wins / closed : null, closed };
+}

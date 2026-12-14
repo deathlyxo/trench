@@ -1,17 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Trench: Memecoin Paper Trading",
-  "version": "0.1.0",
-  "description": "Paper trade memecoins with fake money and real prices, beside the token page you're viewing. Learn the trenches without risking a cent.",
+  "version": "0.2.0",
+  "description": "Paper trade memecoins on Solana, BNB Chain and Robinhood Chain beside Axiom, GMGN and Pump.fun. Real prices, fake money.",
   "minimum_chrome_version": "116",
   "action": { "default_title": "Open Trench paper trading" },
   "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["sidePanel", "storage"],
+  "permissions": ["sidePanel", "storage", "alarms"],
   "host_permissions": [
+    "https://axiom.trade/*",
     "https://gmgn.ai/*",
     "https://pump.fun/*",
     "https://dexscreener.com/*",
-    "https://api.dexscreener.com/*"
+    "https://api.dexscreener.com/*",
+    "https://api.geckoterminal.com/*"
   ]
 }
