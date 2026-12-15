@@ -5,38 +5,11 @@
 // - Uniswap/PancakeSwap v2 pair: getReserves() → reserve0, reserve1 (uint112 each, 32-byte words)
 import type { Market, Tick } from './market.ts';
 
-import { base58, u64, type Reserves } from '../../../supabase/functions/_shared/solana.ts';
+import type { Reserves } from '../../../supabase/functions/_shared/solana.ts';
 export {
-  PUMP_PROGRAM, base58, decodePumpCurve, fromBase58, fromBase64, isOnCurve, programAddress, pumpCurveAddress, type Reserves,
+  PUMP_PROGRAM, base58, decodePumpCurve, decodePumpSwapPool, fromBase58, fromBase64, isOnCurve, programAddress, pumpCurveAddress, pumpSwapReserves,
+  type PumpSwapPool, type Reserves, type VaultAmount,
 } from '../../../supabase/functions/_shared/solana.ts';
-
-const key = (b: Uint8Array, o: number) => base58(b.subarray(o, o + 32));
-
-export type PumpSwapPool = { baseMint: string; quoteMint: string; baseVault: string; quoteVault: string; virtualQuote: bigint };
-
-export function decodePumpSwapPool(data: Uint8Array): PumpSwapPool | null {
-  if (data.length < 203) return null;
-  return {
-    baseMint: key(data, 43),
-    quoteMint: key(data, 75),
-    baseVault: key(data, 139),
-    quoteVault: key(data, 171),
-    virtualQuote: data.length >= 253 ? u64(data, 245) : 0n,
-  };
-}
-
-export type VaultAmount = { raw: bigint; decimals: number };
-
-/** PumpSwap reserves with the virtual quote added, oriented so the native coin (WSOL) is solReserve. */
-export function pumpSwapReserves(pool: PumpSwapPool, base: VaultAmount, quote: VaultAmount, wsol: string): Reserves | null {
-  const quoteTotal = quote.raw + pool.virtualQuote;
-  const b = Number(base.raw) / 10 ** base.decimals;
-  const q = Number(quoteTotal) / 10 ** quote.decimals;
-  if (!(b > 0 && q > 0)) return null;
-  if (pool.quoteMint === wsol) return { solReserve: q, tokenReserve: b };
-  if (pool.baseMint === wsol) return { solReserve: b, tokenReserve: q };
-  return null; // paired with a stablecoin or another token: not streamed
-}
 
 /** Decodes a v2 getReserves() / Sync payload into the two reserves. */
 export function decodeV2Reserves(hex: string): [bigint, bigint] | null {

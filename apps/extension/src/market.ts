@@ -140,7 +140,7 @@ type GtPool = {
     pool_created_at?: string;
     price_change_percentage?: { m5?: string; h1?: string };
     transactions?: { m5?: { buys?: number; sells?: number } };
-    volume_usd?: { h1?: string };
+    volume_usd?: { h1?: string; h24?: string };
   };
   relationships?: { base_token?: { data?: { id?: string } }; dex?: { data?: { id?: string } } };
 };
@@ -154,7 +154,10 @@ export function marketFromGecko(chain: Chain, json: unknown, token: string, now 
     const id = p.relationships?.base_token?.data?.id ?? '';
     return normAddress(chain, id.slice(id.indexOf('_') + 1)) === want;
   });
-  pools.sort((a, b) => Number(b.attributes?.reserve_in_usd) - Number(a.attributes?.reserve_in_usd));
+  // the pool people trade on sets the price: GeckoTerminal's listed liquidity can be wildly wrong (seen: $0.000007 on
+  // a PumpSwap pool with 1,000 trades in 5 minutes), so rank by 24 h volume, then liquidity
+  const vol = (p: GtPool) => Number(p.attributes?.volume_usd?.h24) || 0;
+  pools.sort((a, b) => vol(b) - vol(a) || Number(b.attributes?.reserve_in_usd) - Number(a.attributes?.reserve_in_usd));
   const a = pools[0]?.attributes;
   if (!a) return null;
   const priceUsd = Number(a.base_token_price_usd);
