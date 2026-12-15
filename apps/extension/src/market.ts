@@ -332,6 +332,24 @@ export async function marketFromPumpCurve(token: string, nUsd: number | null, no
 }
 
 const marketCache = new Map<string, { at: number; market: Market | null }>();
+// GeckoTerminal allows ~30 calls a minute: ask it about a coin at most every 15 s, and keep its last answer through refusals.
+const gtCache = new Map<string, { tried: number; got: number; market: Market | null }>();
+const GT_EVERY = 15_000;
+const GT_KEEP = 5 * 60_000;
+
+async function geckoMarket(chain: Chain, token: string, key: string): Promise<Market | null> {
+  const hit = gtCache.get(key);
+  const now = Date.now();
+  if (hit && now - hit.tried < GT_EVERY) return now - hit.got < GT_KEEP ? hit.market : null;
+  gtCache.set(key, { tried: now, got: hit?.got ?? 0, market: hit?.market ?? null }); // a refusal also waits GT_EVERY
+  try {
+    const market = marketFromGecko(chain, await getJson(`${GT}/networks/${CHAINS[chain].gt}/tokens/${token}/pools?include=base_token`), token);
+    gtCache.set(key, { tried: now, got: Date.now(), market });
+    return market;
+  } catch {
+    return hit && now - hit.got < GT_KEEP ? hit.market : null;
+  }
+}
 
 /** Live market for a token. `fresh` skips the 2 s cache (use it right before a fill). */
 export async function fetchMarket(chain: Chain, token: string, fresh = false): Promise<Market | null> {
@@ -343,13 +361,7 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
   let market = marketFromPairs(chain, pairs, token, nUsd);
   // too new for DexScreener: a pump.fun coin on its curve can be read from the chain
   if (!market && chain === 'solana') market = await marketFromPumpCurve(normAddress(chain, token), nUsd).catch(() => null);
-  if (!market) {
-    try {
-      market = marketFromGecko(chain, await getJson(`${GT}/networks/${c.gt}/tokens/${token}/pools?include=base_token`), token);
-    } catch {
-      market = null;
-    }
-  }
+  if (!market) market = await geckoMarket(chain, token, key);
   marketCache.set(key, { at: Date.now(), market });
   return market && withLive(market);
 }
