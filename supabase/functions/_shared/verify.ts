@@ -20,6 +20,8 @@ export type SyncTrade = {
   mcapUsd: number;
   /** when it filled (ms since epoch) */
   at: number;
+  /** Solana: the PumpSwap pool the extension priced it from; read on chain and checked, never trusted as is */
+  pool?: string;
   symbol: string;
   name: string;
 };
@@ -40,6 +42,7 @@ export function parseSync(body: unknown): SyncTrade | { error: string } {
   if (b.side !== 'buy' && b.side !== 'sell') return { error: 'bad_side' };
   if (!pos(b.native) || !pos(b.qty) || !pos(b.mcapUsd) || !pos(b.at)) return { error: 'bad_amounts' };
   if (typeof b.fee !== 'number' || !(b.fee >= 0) || b.fee > b.native! + 1) return { error: 'bad_fee' };
+  if (b.pool != null && (b.chain !== 'solana' || typeof b.pool !== 'string' || !ADDRESS.solana.test(b.pool))) return { error: 'bad_pool' };
   return {
     key: b.key,
     chain: b.chain,
@@ -50,6 +53,7 @@ export function parseSync(body: unknown): SyncTrade | { error: string } {
     fee: b.fee,
     mcapUsd: b.mcapUsd!,
     at: b.at!,
+    pool: b.pool ?? undefined,
     symbol: String(b.symbol ?? '').slice(0, 32), // shown on profiles as plain text
     name: String(b.name ?? '').slice(0, 64),
   };
@@ -127,6 +131,9 @@ async function pumpCurveMarket(address: string, nUsd: number): Promise<ServerMar
   return { mcapUsd: priceUsd * 1e9, priceUsd, nativeUsd: nUsd, source: 'pump-curve' }; // every pump.fun coin mints 1B
 }
 
+/** Least SOL a pool named by the extension must hold: a tiny pool's price is too easy to push around. */
+const MIN_POOL_SOL = 5;
+
 /** A PumpSwap pool's reserves read from the chain (virtual quote included), priced against SOL. */
 async function pumpSwapMarket(pool: string, address: string, nUsd: number, supply: number): Promise<ServerMarket | null> {
   const p = decodePumpSwapPool(fromBase64((await solanaRpc('getAccountInfo', [pool, { encoding: 'base64' }]))?.value?.data?.[0] ?? ''));
@@ -139,7 +146,7 @@ async function pumpSwapMarket(pool: string, address: string, nUsd: number, suppl
   const base = amount(vaults?.[0]);
   const quote = amount(vaults?.[1]);
   const r = base && quote ? pumpSwapReserves(p, base, quote, NETWORK.solana.wrapped) : null;
-  if (!r) return null;
+  if (!r || r.solReserve < MIN_POOL_SOL) return null;
   const priceUsd = (r.solReserve / r.tokenReserve) * nUsd;
   return { mcapUsd: priceUsd * supply, priceUsd, nativeUsd: nUsd, source: 'pumpswap' };
 }
@@ -149,7 +156,7 @@ async function pumpSwapMarket(pool: string, address: string, nUsd: number, suppl
  * the chain (what the extension streams, so fast-moving new coins agree); then DexScreener (its price checked against
  * its reserves, like the extension); then GeckoTerminal.
  */
-export async function serverMarket(chain: SyncChain, address: string): Promise<ServerMarket | null> {
+export async function serverMarket(chain: SyncChain, address: string, pool?: string): Promise<ServerMarket | null> {
   const nUsd = await nativeUsd(chain).catch(() => 0);
   if (chain === 'solana' && nUsd > 0) {
     const curve = await pumpCurveMarket(address, nUsd).catch(() => null);
@@ -159,9 +166,14 @@ export async function serverMarket(chain: SyncChain, address: string): Promise<S
   const mine = (Array.isArray(pairs) ? pairs : []).filter((p: any) => same(chain, p.baseToken?.address ?? '', address));
   if (chain === 'solana' && nUsd > 0) {
     const ps = mine.filter((p: any) => p.dexId === 'pumpswap').sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
-    const supply = n(ps?.fdv) > 0 && n(ps?.priceUsd) > 0 ? n(ps.fdv) / n(ps.priceUsd) : 1e9;
-    const live = ps ? await pumpSwapMarket(ps.pairAddress, address, nUsd, supply).catch(() => null) : null;
-    if (live) return live;
+    // supply from any listed pair: fdv / price holds even when DexScreener's decimals are off (both scale together)
+    const any = ps ?? mine.find((p: any) => n(p.fdv) > 0 && n(p.priceUsd) > 0);
+    const supply = any ? n(any.fdv) / n(any.priceUsd) : 1e9;
+    // DexScreener's PumpSwap pair, else the pool the extension priced from (often not listed after a migration)
+    for (const addr of [ps?.pairAddress, pool].filter((a, i, all): a is string => !!a && all.indexOf(a) === i)) {
+      const live = await pumpSwapMarket(addr, address, nUsd, supply).catch(() => null);
+      if (live) return live;
+    }
   }
   // a pool with no liquidity (an emptied launch curve, like the extension skips) says nothing about today's price
   const best = mine.filter((p: any) => n(p.marketCap ?? p.fdv) > 0 && n(p.liquidity?.usd) > 0).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];

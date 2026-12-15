@@ -91,6 +91,8 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
       priceUsd: pool.priceUsd,
       nativeUsd: pool.nativeUsd,
       mcapUsd: pool.context.mcap_usd,
+      dex: pool.context.dex,
+      pair: pool.context.pair,
       synced: false,
     };
     applyTrade(s, trade, { pool: pool.pool, mcapUsd: pool.context.mcap_usd });

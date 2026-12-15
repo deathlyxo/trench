@@ -93,3 +93,14 @@ describe('pumpCurveAddress', () => {
     expect(base58(fromBase58(a))).toBe(a);
   });
 });
+
+describe('PumpSwap pool with SOL as its base', () => {
+  // live pool KUzbDuNg…: base WSOL (208.67 SOL), quote the coin (50.18M at 6 decimals), and ~2^64 at the virtual offset
+  const WSOL = 'So11111111111111111111111111111111111111112';
+  const pool = { baseMint: WSOL, quoteMint: 'F2Ggnxf7LBuSgNC7hDvCU5R8PN4kY1p95KFhLHigicwB', baseVault: '', quoteVault: '', virtualQuote: 18446744073659287596n };
+  it('ignores the virtual field and prices from the vaults', () => {
+    const r = pumpSwapReserves(pool, { raw: 208_670_460_133n, decimals: 9 }, { raw: 50_178_797_458_956n, decimals: 6 }, WSOL)!;
+    expect(r.solReserve).toBeCloseTo(208.67, 2);
+    expect(r.tokenReserve).toBeCloseTo(50_178_797.46, 1);
+  });
+});

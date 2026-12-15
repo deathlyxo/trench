@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
   const t = parseSync(await req.json().catch(() => null));
   if ('error' in t) return json(t, 400);
 
-  const market = await serverMarket(t.chain, t.address).catch(() => null);
+  const market = await serverMarket(t.chain, t.address, t.pool).catch(() => null);
   const refused = checkTrade(t, market);
   if (refused) return json({ error: refused, server_mcap_usd: market?.mcapUsd ?? null }, 422);
 

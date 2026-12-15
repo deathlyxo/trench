@@ -69,3 +69,13 @@ describe('units', () => {
     expect(toAtoms(1_000_000, 6)).toBe(1_000_000_000_000n);
   });
 });
+
+describe('pool from the extension', () => {
+  it('accepts a Solana pool address and refuses anything else', () => {
+    const pool = 'KUzbDuNgpZ3d9w7JwRu6ZqJBr2F8DtdDzqKgZ3V4mAqL';
+    const ok = parseSync({ ...base, pool });
+    expect('pool' in ok && ok.pool).toBe(pool);
+    expect(parseSync({ ...base, pool: 'not a pool' })).toEqual({ error: 'bad_pool' });
+    expect(parseSync({ ...base, chain: 'bsc', address: '0x0adc17c6ff67667d03e01c2da72e08bf1ae97777', pool })).toEqual({ error: 'bad_pool' });
+  });
+});

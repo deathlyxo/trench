@@ -54,6 +54,9 @@ export type Trade = TokenMeta & {
   priceUsd: number;
   nativeUsd: number;
   mcapUsd: number | null;
+  /** the pool the fill was priced from (sent to the server so it can read the same pool on chain) */
+  dex?: string;
+  pair?: string;
   /** buys: none; sells: realised P&L in native */
   pnl?: number;
   synced: boolean;

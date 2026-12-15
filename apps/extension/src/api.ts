@@ -63,6 +63,8 @@ export function syncBody(t: Trade) {
     fee: t.platformFee + t.networkFee,
     mcapUsd: t.mcapUsd,
     at: t.ts,
+    // a PumpSwap pool the server can read on chain (DexScreener often doesn't list migrated pools)
+    pool: t.dex === 'pumpswap' ? t.pair : undefined,
     symbol: t.symbol,
     name: t.name,
   };

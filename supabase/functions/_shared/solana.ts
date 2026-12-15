@@ -110,7 +110,10 @@ export type VaultAmount = { raw: bigint; decimals: number };
 
 /** PumpSwap reserves with the virtual quote added, oriented so the native coin (WSOL) is solReserve. */
 export function pumpSwapReserves(pool: PumpSwapPool, base: VaultAmount, quote: VaultAmount, wsol: string): Reserves | null {
-  const quoteTotal = quote.raw + pool.virtualQuote;
+  // the virtual SOL reserve (@245) belongs to pools quoted in WSOL (measured on pump.fun migrations); a pool with SOL as
+  // its base holds something else there (seen: ~2^64, which priced a coin 200,000x too low)
+  const virtual = pool.quoteMint === wsol && pool.virtualQuote < 1n << 63n ? pool.virtualQuote : 0n;
+  const quoteTotal = quote.raw + virtual;
   const b = Number(base.raw) / 10 ** base.decimals;
   const q = Number(quoteTotal) / 10 ** quote.decimals;
   if (!(b > 0 && q > 0)) return null;
