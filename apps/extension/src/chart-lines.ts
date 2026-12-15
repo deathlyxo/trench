@@ -40,7 +40,7 @@ function remove(chart: ChartApi, s?: Shape) {
   try { chart.removeEntity(s.id); } catch { /* already gone */ }
 }
 
-async function place(chart: ChartApi, value: number, label: string, color: string): Promise<Shape | undefined> {
+async function place(chart: ChartApi, value: number, label: string, color: string, below: boolean): Promise<Shape | undefined> {
   const key = `${chart.symbol()}|${value}`;
   const id = await chart.createShape(
     { time: Math.floor(Date.now() / 1000), price: value },
@@ -52,7 +52,7 @@ async function place(chart: ChartApi, value: number, label: string, color: strin
       disableUndo: true,
       text: label,
       // showPrice off: the axis tag would show the chart's own units (a price on a price chart) next to our MC label
-      overrides: { linecolor: color, linewidth: 1, linestyle: 2, showLabel: true, showPrice: false, textcolor: color, horzLabelsAlign: 'left', vertLabelsAlign: 'bottom', fontsize: 11, bold: true },
+      overrides: { linecolor: color, linewidth: 1, linestyle: 2, showLabel: true, showPrice: false, textcolor: color, horzLabelsAlign: 'left', vertLabelsAlign: below ? 'top' : 'bottom', fontsize: 11, bold: true },
     },
   );
   return id ? { id: String(id), key } : undefined;
@@ -85,7 +85,8 @@ async function apply() {
           if (value != null && value > 0) {
             // always labelled in market cap, even if the chart is switched to price
             const label = `Paper avg ${side} MC ${fmt(mc!)}`;
-            mine[side] = await place(chart, value, label, side === 'buy' ? GREEN : RED);
+            // buy label above its line, sell label below: they never overlap, even when both lines sit at the same MC
+            mine[side] = await place(chart, value, label, side === 'buy' ? GREEN : RED, side === 'sell');
           }
         }
         drawn.set(chart, mine);

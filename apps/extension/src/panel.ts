@@ -20,6 +20,8 @@ type Tab = 'positions' | 'activity' | 'orders';
 const state = {
   w: null as WalletState | null,
   page: null as PageToken | null,
+  /** Chain of the token page, known before its price loads ('evm' pages once resolved). */
+  pageChain: null as Chain | null,
   market: null as Market | null,
   marketAt: 0,
   side: 'buy' as 'buy' | 'sell',
@@ -149,6 +151,7 @@ async function detect(url: string | undefined) {
   const same = page && state.market && state.page && page.address === state.page.address && page.chain === state.page.chain;
   if (same) return;
   state.page = page;
+  state.pageChain = page && page.chain !== 'evm' ? page.chain : null;
   state.market = null;
   $('result').hidden = true;
   if (!page) return showEmpty('Open a token on Axiom, GMGN or Padre to paper trade it here.');
@@ -157,6 +160,7 @@ async function detect(url: string | undefined) {
     const target = await resolvePage(page);
     if (seq !== state.detectSeq) return;
     if (!target) return showEmpty('No tradable pool found for this page on SOL, BSC or RH.');
+    state.pageChain = target.chain;
     let market = await fetchMarket(target.chain, target.address, true);
     // brand-new coins reach DexScreener ~35-45 s after creation: keep trying while this page stays open
     while (!market) {
@@ -225,7 +229,7 @@ function render() {
 }
 
 function activeChain(): Chain {
-  return state.market?.chain ?? state.w!.settings.homeChain;
+  return state.market?.chain ?? state.pageChain ?? state.w!.settings.homeChain;
 }
 
 function renderWalletPill() {
