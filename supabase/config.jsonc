@@ -184,7 +184,9 @@
 
   // place-order checks the user's token itself (admin.auth.getUser), so the gateway check is off.
   "functions": {
-    "place-order": { "verify_jwt": false }
+    "place-order": { "verify_jwt": false },
+    "record-trade": { "verify_jwt": false },
+    "link-extension": { "verify_jwt": false }
   },
 
   "auth": {
