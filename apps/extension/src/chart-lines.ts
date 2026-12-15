@@ -1,7 +1,7 @@
 // Page-world script on Axiom, GMGN and Padre. These terminals chart with the TradingView charting library, which runs
 // in a same-origin iframe exposing `tradingViewApi`. We draw locked, unsaved horizontal lines on it: green at the
 // average market cap of the paper buys, red at that of the paper sells. The lines never enter the site's saved layout or undo history.
-import { CHART_TICK_MESSAGE, LINES_MESSAGE, chartUnits, toChartValue, type ChartTickMessage, type LinesMessage } from './lines-protocol.ts';
+import { CHART_TICK_MESSAGE, LINES_MESSAGE, chartScale, type ChartTickMessage, type LinesMessage } from './lines-protocol.ts';
 
 type Shape = { id: string; key: string };
 type ChartApi = {
@@ -68,10 +68,13 @@ async function apply() {
         const chart = api.chart(i);
         const mine = drawn.get(chart) ?? {};
         const range = chart.getPanes()[0]?.getMainSourcePriceScale().getVisiblePriceRange();
-        const units = range ? chartUnits((range.from + range.to) / 2, last.priceUsd, last.mcapUsd) : 'price';
+        // USD or SOL/BNB/ETH, market cap or price: whatever the chart is drawing (unknown range: USD price, as before)
+        const scale = range
+          ? chartScale((range.from + range.to) / 2, last.priceUsd, last.mcapUsd, last.nativeUsd)
+          : last.mcapUsd > 0 ? last.priceUsd / last.mcapUsd : 1;
         const want = {
-          buy: last.buyMcap ? toChartValue(last.buyMcap, units, last.priceUsd, last.mcapUsd) : null,
-          sell: last.sellMcap ? toChartValue(last.sellMcap, units, last.priceUsd, last.mcapUsd) : null,
+          buy: last.buyMcap ? last.buyMcap * scale : null,
+          sell: last.sellMcap ? last.sellMcap * scale : null,
         };
         for (const side of ['buy', 'sell'] as const) {
           const value = want[side];
@@ -104,7 +107,7 @@ window.addEventListener('message', (ev) => {
   if (ev.source !== window || (ev.data as LinesMessage | null)?.source !== LINES_MESSAGE) return;
   const d = ev.data as LinesMessage;
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  last = { source: LINES_MESSAGE, buyMcap: num(d.buyMcap), sellMcap: num(d.sellMcap), priceUsd: num(d.priceUsd) ?? 0, mcapUsd: num(d.mcapUsd) ?? 0 };
+  last = { source: LINES_MESSAGE, buyMcap: num(d.buyMcap), sellMcap: num(d.sellMcap), priceUsd: num(d.priceUsd) ?? 0, mcapUsd: num(d.mcapUsd) ?? 0, nativeUsd: num(d.nativeUsd) ?? 0 };
   void apply();
 });
 

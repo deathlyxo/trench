@@ -18,10 +18,10 @@ async function loadWallet() {
 }
 
 function post() {
-  let msg: LinesMessage = { source: LINES_MESSAGE, buyMcap: null, sellMcap: null, priceUsd: 0, mcapUsd: 0 };
+  let msg: LinesMessage = { source: LINES_MESSAGE, buyMcap: null, sellMcap: null, priceUsd: 0, mcapUsd: 0, nativeUsd: 0 };
   if (wallet?.settings.chartLines !== false && target && market) {
     const a = avgPrices(wallet!, target.chain, target.address);
-    msg = { ...msg, buyMcap: a.buyMcap, sellMcap: a.sellMcap, priceUsd: market.priceUsd, mcapUsd: market.context.mcap_usd ?? 0 };
+    msg = { ...msg, buyMcap: a.buyMcap, sellMcap: a.sellMcap, priceUsd: market.priceUsd, mcapUsd: market.context.mcap_usd ?? 0, nativeUsd: market.nativeUsd };
   }
   window.postMessage(msg, location.origin);
 }
@@ -53,6 +53,7 @@ window.addEventListener('message', (ev) => {
   const t = tickFromClose(d.close, d.symbol, {
     priceUsd: market.priceUsd,
     mcapUsd: market.context.mcap_usd ?? 0,
+    nativeUsd: market.nativeUsd,
     address: target.address,
     pair: market.context.pair,
   });
