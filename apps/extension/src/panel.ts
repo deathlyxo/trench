@@ -28,8 +28,6 @@ const state = {
   mode: 'market' as Mode,
   sellPct: 100,
   tab: 'positions' as Tab,
-  /** Activity tab filter */
-  activityChain: 'all' as Chain | 'all',
   sending: false,
   detectSeq: 0,
   windowId: -1,
@@ -607,19 +605,20 @@ function renderList() {
   renderGen++;
   const w = state.w!;
   document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)));
-  $('act-chain').hidden = state.tab !== 'activity';
+  // positions, activity and orders follow the chain the panel is on, like the portfolio summary
+  const c = activeChain();
+  const name = CHAINS[c].short;
   const list = $('list');
   let rows: HTMLElement[] = [];
   if (state.tab === 'positions') {
-    rows = Object.values(w.positions).filter((p) => p.qty > 0).sort((a, b) => b.openedAt - a.openedAt).map(positionRow);
-    if (!rows.length) rows = [el('div', 'none', 'No open positions yet.')];
+    rows = Object.values(w.positions).filter((p) => p.qty > 0 && p.chain === c).sort((a, b) => b.openedAt - a.openedAt).map(positionRow);
+    if (!rows.length) rows = [el('div', 'none', `No open ${name} positions yet.`)];
   } else if (state.tab === 'activity') {
-    const c = state.activityChain;
-    rows = rounds(w.trades).filter((r) => c === 'all' || r.chain === c).slice(0, 100).map(roundRow);
-    if (!rows.length) rows = [el('div', 'none', c === 'all' ? 'Your paper trades show up here.' : `No ${CHAINS[c].short} trades yet.`)];
+    rows = rounds(w.trades).filter((r) => r.chain === c).slice(0, 100).map(roundRow);
+    if (!rows.length) rows = [el('div', 'none', `Your ${name} paper trades show up here.`)];
   } else {
-    rows = w.orders.slice(0, 100).map(orderRow);
-    if (!rows.length) rows = [el('div', 'none', 'No orders. Use Limit, Take profit or Stop loss.')];
+    rows = w.orders.filter((o) => o.chain === c).slice(0, 100).map(orderRow);
+    if (!rows.length) rows = [el('div', 'none', `No ${name} orders. Use Limit, Take profit or Stop loss.`)];
   }
   list.replaceChildren(...rows);
 }
@@ -792,8 +791,6 @@ function wire() {
   $('submit').onclick = () => void submit();
   $('t-copy').onclick = () => state.market && navigator.clipboard.writeText(state.market.address).then(() => toast('Address copied'));
   document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => (b.onclick = () => ((state.tab = b.dataset.tab as Tab), renderList())));
-  const actChain = $('act-chain') as HTMLSelectElement;
-  actChain.onchange = () => ((state.activityChain = actChain.value as Chain | 'all'), renderList());
 
   const openSheet = () => (renderSheet(), ($('sheet').hidden = false));
   $('open-settings').onclick = openSheet;

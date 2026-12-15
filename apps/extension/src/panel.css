@@ -154,7 +154,6 @@ select, .field.row input {
 .tabs { display: flex; gap: var(--t-space-3); padding: 0 var(--t-space-3); border-bottom: 1px solid var(--t-border); }
 .tabs button { padding: var(--t-space-2) 0; color: var(--t-text-muted); border-bottom: 2px solid transparent; font-weight: var(--t-fw-medium); }
 .tabs button[aria-pressed='true'] { color: var(--t-text); border-bottom-color: var(--t-accent); }
-.tabs .act-chain { margin-left: auto; align-self: center; height: 22px; padding: 0 var(--t-space-1); font-size: var(--t-fs-sm); }
 .list { max-height: 360px; overflow-y: auto; }
 .item { display: flex; align-items: center; gap: var(--t-space-3); padding: var(--t-space-2) var(--t-space-3); border-bottom: 1px solid var(--t-border); width: 100%; text-align: left; }
 .item:hover { background: var(--t-surface-hover); }
