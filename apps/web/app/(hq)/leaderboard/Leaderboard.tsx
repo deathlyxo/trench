@@ -1,20 +1,32 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import ChainTabs, { useChain } from '../../../components/ChainTabs';
 import NotConnected from '../../../components/NotConnected';
-import { pct, signedSol, tone } from '../../../lib/format';
+import { markOf, pct, signedSol, tone } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
 
 type Row = { rank: number; handle: string; return_pct: number; pnl_lamports: number; trades: number; wins: number; closed: number };
 
 export default function Leaderboard() {
+  return (
+    <>
+      <ChainTabs />
+      <Board />
+    </>
+  );
+}
+
+function Board() {
+  const chain = useChain();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.rpc('leaderboard', { p_limit: 100 }).then(({ data, error }) => {
+    setRows(null);
+    supabase.rpc('leaderboard', { p_limit: 100, p_chain: chain }).then(({ data, error }) => {
       if (error) setError(error.message);
       else setRows(data as Row[]);
     });
@@ -23,7 +35,7 @@ export default function Leaderboard() {
       const { data: p } = await supabase!.from('profiles').select('handle').eq('user_id', data.user.id).maybeSingle();
       setMe(p?.handle ?? null);
     });
-  }, []);
+  }, [chain]);
 
   if (!supabase) return <NotConnected />;
   if (error) return <p className="notice">Couldn't load the leaderboard: {error}</p>;
@@ -64,7 +76,7 @@ export default function Leaderboard() {
                 <Link href={`/u/?h=${encodeURIComponent(r.handle)}`}>{r.handle}</Link>
               </td>
               <td className={`r num ${tone(Number(r.return_pct)) ?? ''}`}>{pct(Number(r.return_pct))}</td>
-              <td className={`r num ${tone(Number(r.pnl_lamports)) ?? ''}`}>{signedSol(Number(r.pnl_lamports))}</td>
+              <td className={`r num ${tone(Number(r.pnl_lamports)) ?? ''}`}>{signedSol(Number(r.pnl_lamports), markOf(chain))}</td>
               <td className="r num">{r.trades}</td>
               <td className="r num">{r.closed ? `${Math.round((100 * r.wins) / r.closed)}%` : '–'}</td>
             </tr>

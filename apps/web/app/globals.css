@@ -830,3 +830,10 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* SOL / BSC / RH switch on the profile and leaderboard */
+.chain-tabs { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 14px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 999px; }
+.chain-tabs button { padding: 4px 12px; border-radius: 999px; font: inherit; font-size: 13px; color: inherit; opacity: .65; background: none; border: 0; cursor: pointer; }
+.chain-tabs button.on { opacity: 1; background: rgba(255,255,255,.1); }
+/* coin / USD switch on the profile's trade history */
+.pf-unit { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }

@@ -115,3 +115,22 @@ export function price(n: number) {
   const sub = String(zeros).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]!);
   return `$0.0${sub}${Math.round(n * 10 ** (zeros + 3))}`;
 }
+
+const WRAPPED_NATIVE = {
+  solana: 'So11111111111111111111111111111111111111112',
+  bsc: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+  robinhood: '0x0bd7d308f8e1639fab988df18a8011f41eacad73',
+} as const;
+const STABLES = /^(USDC|USDT|USD1|USDG|FDUSD|DAI|USDC\.E|BUSD)$/i;
+
+/** USD price of a chain's coin (SOL, BNB, ETH) from its deepest stablecoin pair. Display only. */
+export async function nativeUsd(chain: keyof typeof WRAPPED_NATIVE): Promise<number | null> {
+  const wrapped = WRAPPED_NATIVE[chain];
+  const res = await fetch(`https://api.dexscreener.com/tokens/v1/${chain}/${wrapped}`, { signal: AbortSignal.timeout(5000) });
+  const pairs = res.ok ? ((await res.json()) as (Pair & { quoteToken?: { symbol?: string } })[]) : [];
+  const best = (Array.isArray(pairs) ? pairs : [])
+    .filter((p) => p.baseToken?.address?.toLowerCase() === wrapped.toLowerCase() && STABLES.test(p.quoteToken?.symbol ?? ''))
+    .sort((a, b) => Number(b.liquidity?.usd ?? 0) - Number(a.liquidity?.usd ?? 0))[0];
+  const usd = Number(best?.priceUsd);
+  return usd > 0 ? usd : null;
+}
