@@ -2,18 +2,20 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
+import { Money, MoneyProvider } from '../../../components/Money';
 import NotConnected from '../../../components/NotConnected';
-import { markOf, pct, signedSol, tone } from '../../../lib/format';
+import { pct, tone } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
 
 type Row = { rank: number; handle: string; return_pct: number; pnl_lamports: number; trades: number; wins: number; closed: number };
 
 export default function Leaderboard() {
+  const chain = useChain();
   return (
-    <>
+    <MoneyProvider chain={chain}>
       <ChainTabs />
       <Board />
-    </>
+    </MoneyProvider>
   );
 }
 
@@ -76,7 +78,7 @@ function Board() {
                 <Link href={`/u/?h=${encodeURIComponent(r.handle)}`}>{r.handle}</Link>
               </td>
               <td className={`r num ${tone(Number(r.return_pct)) ?? ''}`}>{pct(Number(r.return_pct))}</td>
-              <td className={`r num ${tone(Number(r.pnl_lamports)) ?? ''}`}>{signedSol(Number(r.pnl_lamports), markOf(chain))}</td>
+              <td className={`r num ${tone(Number(r.pnl_lamports)) ?? ''}`}><Money v={Number(r.pnl_lamports)} signed /></td>
               <td className="r num">{r.trades}</td>
               <td className="r num">{r.closed ? `${Math.round((100 * r.wins) / r.closed)}%` : '–'}</td>
             </tr>

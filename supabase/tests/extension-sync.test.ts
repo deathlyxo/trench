@@ -121,3 +121,14 @@ describe('round trips on profiles', () => {
     expect(closed.spent_lamports).toBe(String(UNIT / 50n));
   });
 });
+
+describe('my_rounds', () => {
+  it('returns only the signed-in user’s own round trips, and nothing to anonymous callers', async () => {
+    const [{ r }] = await as<{ r: unknown[] }>(db, { user }, `select my_rounds('robinhood') r`);
+    expect(r).toHaveLength(1);
+    const other = await newUser(db);
+    const [{ r: none }] = await as<{ r: unknown[] }>(db, { user: other }, `select my_rounds('robinhood') r`);
+    expect(none).toEqual([]);
+    await expect(as(db, 'anon', `select my_rounds()`)).rejects.toThrow(/permission denied/);
+  });
+});

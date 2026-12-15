@@ -837,3 +837,10 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .chain-tabs button.on { opacity: 1; background: rgba(255,255,255,.1); }
 /* coin / USD switch on the profile's trade history */
 .pf-unit { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+/* amounts: click to switch coin / USD; coin marks are simplified drawings (SOL bars, BNB diamonds, ETH diamond) */
+.money { cursor: pointer; white-space: nowrap; }
+.money:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.coin-mark { display: inline-block; width: .85em; height: .85em; margin: 0 .2em -.08em 0; background: center / contain no-repeat; }
+.coin-solana { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%239945FF'/%3E%3Cstop offset='1' stop-color='%2314F195'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)'%3E%3Cpath d='M2.5 1h9l-2 2h-9z'/%3E%3Cpath d='M.5 5h9l2 2h-9z'/%3E%3Cpath d='M2.5 9h9l-2 2h-9z'/%3E%3C/g%3E%3C/svg%3E"); }
+.coin-bsc { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='%23F3BA2F'%3E%3Cpath d='M6 .5 8 2.5 6 4.5 4 2.5z'/%3E%3Cpath d='M6 7.5 8 9.5 6 11.5 4 9.5z'/%3E%3Cpath d='M2.5 4 4.5 6 2.5 8 .5 6z'/%3E%3Cpath d='M9.5 4 11.5 6 9.5 8 7.5 6z'/%3E%3Cpath d='M6 4.6 7.4 6 6 7.4 4.6 6z'/%3E%3C/svg%3E"); }
+.coin-robinhood { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23A9B6F5' d='M6 .3 9.6 6.2 6 8.3 2.4 6.2z'/%3E%3Cpath fill='%237F92EB' d='M6 9 9.6 6.9 6 11.7 2.4 6.9z'/%3E%3C/svg%3E"); }

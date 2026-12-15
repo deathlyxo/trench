@@ -4,11 +4,12 @@ import { useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { exitValueLamports } from '../../../../../supabase/functions/_shared/fill.ts';
 import { fetchMarket, type Market } from '../../../../../supabase/functions/_shared/market.ts';
-import { nativeUsd } from '../../../lib/market';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
 import CoinIcon from '../../../components/CoinIcon';
+import { Money, MoneyProvider } from '../../../components/Money';
+import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
-import { age, date, markOf, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
+import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
 import { DEMO, DEMO_STYLE } from './demo';
 
@@ -17,12 +18,6 @@ type Trade = {
   qty_atoms: string; cash_lamports: string; mcap_usd: number | null; created_at: string;
 };
 type Close = { symbol: string | null; address: string; realised_lamports: string; return_pct: number | null; sold_at: string };
-/** One coin from the first buy while flat until fully sold (or still open), like the extension's Activity. */
-type Round = {
-  symbol: string | null; address: string; opened_at: string; closed_at: string | null; last_at: string;
-  buys: number; sells: number; spent_lamports: string; received_lamports: string;
-  entry_mcap: number | null; exit_mcap: number | null;
-};
 type Holding = { symbol: string | null; address: string; decimals: number | null; qty_atoms: string; cost_lamports: string; opened_at: string };
 export type ProfileData = {
   handle: string; avatar_url: string | null; banner_url: string | null; bio: string | null;
@@ -46,12 +41,11 @@ const safeImg = (u: string | null) => (u?.startsWith('https://') ? u : null);
 const ChainCtx = createContext<Chain>('solana');
 function useCoin() {
   const chain = useContext(ChainCtx);
-  const mark = markOf(chain);
+  const ticker = TICKER[chain];
   return {
     chain,
-    mark,
-    sol: (n: number) => sol(n, mark),
-    signed: (n: number) => signedSol(n, mark),
+    sol: (n: number) => sol(n, ticker),
+    signed: (n: number) => signedSol(n, ticker),
     url: (a: string) => `https://dexscreener.com/${chain}/${a}`,
   };
 }
@@ -97,8 +91,10 @@ export default function Profile() {
     );
   return (
     <ChainCtx.Provider value={demo ? 'solana' : chain}>
+      <MoneyProvider chain={demo ? 'solana' : chain}>
       {!demo && <ChainTabs />}
       <ProfileView p={p} style={style} />
+      </MoneyProvider>
     </ChainCtx.Provider>
   );
 }
@@ -183,10 +179,10 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
           {/* the one number everyone looks for first */}
           <div className="pf-total">
             <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
-            <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? coin.signed(total) : '…'}</span>
+            <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? <Money v={total} signed /> : '…'}</span>
             <dl className="pf-split">
-              <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}>{coin.signed(realised)}</dd></div>
-              <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? coin.signed(unrealised) : '…'}</dd></div>
+              <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}><Money v={realised} signed /></dd></div>
+              <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? <Money v={unrealised} signed /> : '…'}</dd></div>
               <div title="Leaderboard return on the paper SOL put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
             </dl>
           </div>
@@ -201,8 +197,8 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
           meter={s?.closed ? s.wins / s.closed : undefined} />
         <Cell label="Trades" value={String(style ? style.buys + style.sells : s?.trades ?? 0)}
           sub={style ? `${style.buys} buys, ${style.sells} sells` : 'All time'} />
-        <Cell label="Volume" hint="Paper SOL moved in and out of coins" value={style ? coin.sol(Number(style.volume_lamports)) : '–'} sub="All time" />
-        <Cell label="Typical buy" value={style?.avg_buy_lamports ? coin.sol(Number(style.avg_buy_lamports)) : '–'} sub="Average size" />
+        <Cell label="Volume" hint="Paper SOL moved in and out of coins" value={style ? <Money v={Number(style.volume_lamports)} /> : '–'} sub="All time" />
+        <Cell label="Typical buy" value={style?.avg_buy_lamports ? <Money v={Number(style.avg_buy_lamports)} /> : '–'} sub="Average size" />
         <Cell label="Buys in at" hint="Average market cap when they buy" value={usd(style?.avg_entry_mcap)} sub="Average market cap" />
         <Cell label="Holds for" hint="Average time from buying a coin to selling all of it" value={style?.avg_hold_seconds != null ? age(style.avg_hold_seconds) : '–'} sub="Average, sold coins" />
       </dl>
@@ -226,7 +222,7 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
   );
 }
 
-function Cell({ label, value, sub, hint, meter }: { label: string; value: string; sub: string; hint?: string; meter?: number }) {
+function Cell({ label, value, sub, hint, meter }: { label: string; value: React.ReactNode; sub: string; hint?: string; meter?: number }) {
   return (
     <div className="pf-cell" title={hint}>
       <dt>{label}</dt>
@@ -303,7 +299,7 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
         <div>
           <h2>Banked profit</h2>
           <p className="pf-sub-line">
-            <span className={`num ${tone(change) ?? ''}`}>{coin.signed(change)}</span>{' '}
+            <span className={`num ${tone(change) ?? ''}`}><Money v={change} signed /></span>{' '}
             {range === 'All' ? 'since joining' : `in the last ${range === '7D' ? '7 days' : '30 days'}`}
           </p>
         </div>
@@ -326,8 +322,8 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
           <path d={`${d}V${y(lo)}H0Z`} fill={`url(#${id})`} />
           <path className="pf-line" d={d} fill="none" stroke={color} />
         </svg>
-        {hi > 0 && <span className="pf-axis num" style={{ top: `${(y(hi) / H) * 100}%` }}>{coin.signed(hi)}</span>}
-        {lo < 0 && <span className="pf-axis num" style={{ top: `${(y(lo) / H) * 100}%` }}>{coin.signed(lo)}</span>}
+        {hi > 0 && <span className="pf-axis num" style={{ top: `${(y(hi) / H) * 100}%` }}><Money v={hi} signed /></span>}
+        {lo < 0 && <span className="pf-axis num" style={{ top: `${(y(lo) / H) * 100}%` }}><Money v={lo} signed /></span>}
         {series.length === 0 && <p className="pf-chart-empty">The line starts moving with the first coin sold.</p>}
       </div>
       <div className="pf-dates muted"><span>{fmt(t0)}</span><span>Today</span></div>
@@ -364,7 +360,7 @@ function TopTrades({ best, worst }: { best: Close[]; worst: Close[] }) {
                   <span className="muted">Sold {new Date(r.sold_at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</span>
                 </span>
                 <span className="pf-amt">
-                  <b className={`num ${tone(v) ?? ''}`}>{coin.signed(v)}</b>
+                  <b className={`num ${tone(v) ?? ''}`}><Money v={v} signed /></b>
                   <span className={`num ${tone(r.return_pct) ?? ''}`}>{pct(r.return_pct, 0)}</span>
                 </span>
                 <span className={`pf-bar ${tone(v) ?? ''}`} style={{ width: `${(100 * Math.abs(v)) / max}%` }} aria-hidden />
@@ -393,9 +389,9 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
                 <CoinIcon coin={{ icon: null, symbol: c.symbol ?? '?' }} size={30} />
                 <span className="pf-coin">
                   <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
-                  <span className="muted">{c.trades} trades · {coin.sol(Number(c.volume_lamports))} volume</span>
+                  <span className="muted">{c.trades} trades · <Money v={Number(c.volume_lamports)} /> volume</span>
                 </span>
-                <b className={`num ${tone(v) ?? ''}`}>{v ? coin.signed(v) : '–'}</b>
+                <b className={`num ${tone(v) ?? ''}`}>{v ? <Money v={v} signed /> : '–'}</b>
               </li>
             );
           })}
@@ -405,21 +401,9 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
   );
 }
 
-/** How long a round was held: seconds for quick flips, then minutes, hours, days. */
-const held = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : age(ms / 1000));
-
 function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Record<string, number | null | undefined>; rounds: Round[] }) {
   const coin = useCoin();
   const [tab, setTab] = useState<'holding' | 'history'>(holdings.length ? 'holding' : 'history');
-  // trade history amounts: the chain's coin or USD (at today's coin price, like the extension)
-  const [unit, setUnit] = useState<'coin' | 'usd'>('coin');
-  const [coinUsd, setCoinUsd] = useState<number | null>(null);
-  useEffect(() => {
-    if (unit === 'usd' && coinUsd == null) void nativeUsd(coin.chain).then(setCoinUsd, () => setCoinUsd(null));
-  }, [unit, coinUsd, coin.chain]);
-  const money = (lamports: number) =>
-    unit === 'usd' ? (coinUsd == null ? '…' : `${lamports > 0 ? '+' : lamports < 0 ? '−' : ''}${usd(Math.abs(lamports / 1e9) * coinUsd)}`) : coin.signed(lamports);
-  const moneyIn = (lamports: number) => (unit === 'usd' ? (coinUsd == null ? '…' : usd((lamports / 1e9) * coinUsd)) : coin.sol(lamports));
   return (
     <>
       <div className="pf-card-head">
@@ -427,11 +411,6 @@ function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Recor
           <button role="tab" aria-selected={tab === 'holding'} onClick={() => setTab('holding')}>Holding <span className="pf-count">{holdings.length}</span></button>
           <button role="tab" aria-selected={tab === 'history'} onClick={() => setTab('history')}>Trade history</button>
         </div>
-        {tab === 'history' && (
-          <button className="pf-unit" onClick={() => setUnit(unit === 'coin' ? 'usd' : 'coin')} title="Show amounts in the chain's coin or in USD">
-            {unit === 'coin' ? coin.mark.trim() : '$'} ⇄
-          </button>
-        )}
       </div>
       {tab === 'holding' ? (
         holdings.length === 0 ? (
@@ -456,10 +435,10 @@ function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Recor
                           </span>
                         </span>
                       </td>
-                      <td className="r num">{coin.sol(cost)}</td>
-                      <td className="r num">{v === undefined ? '…' : v === null ? '–' : coin.sol(v)}</td>
+                      <td className="r num"><Money v={cost} /></td>
+                      <td className="r num">{v === undefined ? '…' : v === null ? '–' : <Money v={v} />}</td>
                       <td className={`r num ${tone(pnl) ?? ''}`}>
-                        {pnl == null ? '–' : <>{coin.signed(pnl)}<span className="pf-table-sub">{pct((100 * pnl) / cost, 0)}</span></>}
+                        {pnl == null ? '–' : <><Money v={pnl} signed /><span className="pf-table-sub">{pct((100 * pnl) / cost, 0)}</span></>}
                       </td>
                     </tr>
                   );
@@ -468,40 +447,8 @@ function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Recor
             </table>
           </div>
         )
-      ) : rounds.length === 0 ? (
-        <p className="pf-empty">No trades yet.</p>
       ) : (
-        <div className="table-wrap">
-          <table className="data pf-table">
-            <thead><tr><th>Coin</th><th className="r">Entry → exit MC</th><th className="r">Opened</th><th className="r">Held</th><th className="r">P&amp;L</th></tr></thead>
-            <tbody>
-              {rounds.map((r) => {
-                const spent = Number(r.spent_lamports);
-                const pnl = Number(r.received_lamports) - spent;
-                const open = r.closed_at == null;
-                return (
-                  <tr key={`${r.address}-${r.opened_at}`} title={`${r.buys} buy${r.buys === 1 ? '' : 's'}, ${r.sells} sell${r.sells === 1 ? '' : 's'}`}>
-                    <td>
-                      <span className="pf-coin-cell">
-                        <CoinIcon coin={{ icon: null, symbol: r.symbol ?? '?' }} size={30} />
-                        <span>
-                          <a href={coin.url(r.address)} target="_blank" rel="noopener noreferrer">{name(r)}</a>
-                          <span className="muted">in {moneyIn(spent)}</span>
-                        </span>
-                      </span>
-                    </td>
-                    <td className="r num">{usd(r.entry_mcap)} → {open ? 'open' : usd(r.exit_mcap)}</td>
-                    <td className="r muted">{date(r.opened_at)}</td>
-                    <td className="r num">{held(new Date(open ? Date.now() : r.closed_at!).getTime() - new Date(r.opened_at).getTime())}</td>
-                    <td className={`r num ${open ? '' : tone(pnl) ?? ''}`}>
-                      {open ? <span className="muted">Open</span> : <>{money(pnl)}<span className="pf-table-sub">{pct(spent ? (100 * pnl) / spent : 0, 0)}</span></>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <RoundsTable rounds={rounds} />
       )}
     </>
   );

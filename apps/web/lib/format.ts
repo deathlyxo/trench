@@ -4,17 +4,20 @@ export const usd = (n: number | null | undefined) => (n == null ? '–' : `$${co
 export const qty = (n: number) => compact.format(n);
 /** Server amounts are 1e9 units of the chain's coin on every chain (lamports, nano-BNB, nano-ETH). */
 export type Chain = 'solana' | 'bsc' | 'robinhood';
-export const CHAINS: { id: Chain; label: string; mark: string }[] = [
-  { id: 'solana', label: 'SOL', mark: '◎' },
-  { id: 'bsc', label: 'BSC', mark: 'BNB ' },
-  { id: 'robinhood', label: 'RH', mark: 'Ξ' },
+export const CHAINS: { id: Chain; label: string }[] = [
+  { id: 'solana', label: 'SOL' },
+  { id: 'bsc', label: 'BSC' },
+  { id: 'robinhood', label: 'RH' },
 ];
-export const markOf = (chain: Chain) => CHAINS.find((c) => c.id === chain)?.mark ?? '◎';
+/** Each chain's coin: Robinhood Chain runs on ETH. */
+export const TICKER: Record<Chain, string> = { solana: 'SOL', bsc: 'BNB', robinhood: 'ETH' };
 export const asChain = (v: string | null): Chain => (v === 'bsc' || v === 'robinhood' ? v : 'solana');
 
-export const sol = (lamports: number, mark = '◎') =>
-  `${mark}${(lamports / 1e9).toLocaleString('en', { maximumFractionDigits: Math.abs(lamports) < 1e9 ? 4 : 2 })}`;
-export const signedSol = (lamports: number, mark = '◎') => `${lamports > 0 ? '+' : lamports < 0 ? '−' : ''}${sol(Math.abs(lamports), mark)}`;
+/** Plain-text amounts (tooltips, labels); on screen use <Money>, which shows the coin's mark and switches to USD. */
+export const sol = (lamports: number, ticker = 'SOL') =>
+  `${(lamports / 1e9).toLocaleString('en', { maximumFractionDigits: Math.abs(lamports) < 1e9 ? 4 : 2 })} ${ticker}`;
+export const signedSol = (lamports: number, ticker = 'SOL') =>
+  `${lamports > 0 ? '+' : lamports < 0 ? '−' : ''}${sol(Math.abs(lamports), ticker)}`;
 export const pct = (n: number | null | undefined, digits = 1) =>
   n == null ? '–' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}%`;
 export const tone = (n: number | null | undefined) => (n == null || n === 0 ? undefined : n > 0 ? 'up' : 'down');
