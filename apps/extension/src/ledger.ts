@@ -156,6 +156,18 @@ export function emptyState(now = Date.now()): WalletState {
 }
 
 /** Loads saved state, filling in anything added since it was written (new chains, new settings). */
+/**
+ * A fill whose recorded price is over 10x away from what it actually paid per token came from a broken DexScreener
+ * price (a decimals mix-up, fixed in marketFromPairs): rescale its price and market cap to what it paid. Fees and
+ * price impact never move a fill that far, so correct trades are left as they are.
+ */
+export function repairTrade(t: Trade): Trade {
+  if (t.status !== 'filled' || !t.qtyDelta || !t.cashDelta || !(t.priceUsd > 0) || !(t.nativeUsd > 0) || !(t.mcapUsd! > 0)) return t;
+  const paid = (Math.abs(t.cashDelta) / Math.abs(t.qtyDelta)) * t.nativeUsd;
+  const r = paid / t.priceUsd;
+  return r > 10 || r < 0.1 ? { ...t, priceUsd: paid, mcapUsd: t.mcapUsd! * r } : t;
+}
+
 export function migrate(saved: unknown, now = Date.now()): WalletState {
   const d = emptyState(now);
   const s = saved as Partial<WalletState> | null;
@@ -176,7 +188,7 @@ export function migrate(saved: unknown, now = Date.now()): WalletState {
       },
     },
     positions: s.positions ?? {},
-    trades: s.trades ?? [],
+    trades: (s.trades ?? []).map(repairTrade),
     orders: s.orders ?? [],
   };
 }

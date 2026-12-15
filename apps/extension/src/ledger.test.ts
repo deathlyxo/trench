@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, simulateFill, summary, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairTrade, simulateFill, summary, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -215,5 +215,21 @@ describe('orders, migration and summary', () => {
     expect(bsc.valueUsd).toBeCloseTo(s.balances.bsc * 500);
     const all = summary(s, { solana: 100, bsc: 500, robinhood: 2000 });
     expect([all.wins, all.losses, all.breakeven]).toEqual([2, 1, 2]);
+  });
+});
+
+describe('repairTrade', () => {
+  const t = (priceUsd: number, mcapUsd: number) =>
+    ({ status: 'filled', qtyDelta: 1_000_000, cashDelta: -0.1, nativeUsd: 56, priceUsd, mcapUsd }) as unknown as Trade;
+
+  it('rescales a fill recorded at a broken price to what it paid', () => {
+    const fixed = repairTrade(t(5.6e-12, 0.0056)); // paid 0.1 SOL for 1M tokens: $5.6e-6 each
+    expect(fixed.priceUsd).toBeCloseTo(5.6e-6, 12);
+    expect(fixed.mcapUsd).toBeCloseTo(5_600, 3);
+  });
+
+  it('leaves normal fills alone (fees and impact stay well under 10x)', () => {
+    const ok = t(5e-6, 5_000);
+    expect(repairTrade(ok)).toBe(ok);
   });
 });

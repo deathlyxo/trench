@@ -70,7 +70,7 @@ const isNativeQuote = (chain: Chain, address: string | undefined) =>
 export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nativeUsdFallback: number | null, now = Date.now()): Market | null {
   if (!Array.isArray(pairs)) return null;
   const want = normAddress(chain, token);
-  const candidates: { p: DexPair; solReserve: number; tokenReserve: number; nativeUsd: number; estimated: boolean }[] = [];
+  const candidates: { p: DexPair; solReserve: number; tokenReserve: number; nativeUsd: number; estimated: boolean; realReserves: boolean }[] = [];
 
   for (const p of pairs as DexPair[]) {
     if (!p?.baseToken?.address || normAddress(chain, p.baseToken.address) !== want) continue;
@@ -85,9 +85,9 @@ export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nat
 
     if (base > 0 && (quote > 0 || Number(p.liquidity?.usd) > 0)) {
       const solReserve = nativeQuote && quote > 0 ? quote : base * priceNative;
-      candidates.push({ p, solReserve, tokenReserve: base, nativeUsd, estimated: false });
+      candidates.push({ p, solReserve, tokenReserve: base, nativeUsd, estimated: false, realReserves: nativeQuote && quote > 0 });
     } else if (chain === 'solana' && p.dexId === 'pumpfun' && nativeQuote) {
-      candidates.push({ p, solReserve: Math.sqrt(PUMP_K * priceNative), tokenReserve: Math.sqrt(PUMP_K / priceNative), nativeUsd, estimated: true });
+      candidates.push({ p, solReserve: Math.sqrt(PUMP_K * priceNative), tokenReserve: Math.sqrt(PUMP_K / priceNative), nativeUsd, estimated: true, realReserves: false });
     }
   }
   if (!candidates.length) return null;
@@ -95,6 +95,11 @@ export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nat
   const best = candidates[0];
   const p = best.p;
   const onCurve = best.estimated;
+  // DexScreener's price and market cap are sometimes off by a decimals factor (seen: a Meteora curve coin at $0.43
+  // instead of ~$95K) while its reserves are right: when the pool's own price disagrees by over 2x, trust the reserves
+  const poolPrice = best.solReserve / best.tokenReserve;
+  const dsPrice = Number(p.priceUsd) / best.nativeUsd;
+  const fix = best.realReserves && Math.abs(Math.log(poolPrice / dsPrice)) > Math.log(2) ? poolPrice / dsPrice : 1;
   return {
     chain,
     address: want,
@@ -102,14 +107,14 @@ export function marketFromPairs(chain: Chain, pairs: unknown, token: string, nat
     name: text(p.baseToken?.name, 64),
     image: safeImage(p.info?.imageUrl),
     pool: { solReserve: best.solReserve, tokenReserve: best.tokenReserve },
-    priceUsd: Number(p.priceUsd),
+    priceUsd: Number(p.priceUsd) * fix,
     nativeUsd: best.nativeUsd,
     estimated: onCurve,
     source: 'dexscreener',
     updatedAt: now,
     labels: Array.isArray(p.labels) ? p.labels.map((l) => text(l, 16)) : [],
     context: {
-      mcap_usd: num(p.marketCap ?? p.fdv),
+      mcap_usd: num(Number(p.marketCap ?? p.fdv) * fix),
       // real SOL on the curve, both sides; never negative (a coin below the curve's start price has ~no real SOL in it)
       liq_usd: onCurve ? num(Math.max(0, 2 * (best.solReserve - PUMP_VIRTUAL_SOL) * best.nativeUsd)) : num(p.liquidity?.usd),
       age_s: p.pairCreatedAt ? Math.max(0, Math.round((now - p.pairCreatedAt) / 1000)) : null,

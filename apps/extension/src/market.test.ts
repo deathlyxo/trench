@@ -110,3 +110,27 @@ describe('withLive', () => {
     expect(withLive(m, 1700 + 121_000)).toBe(m); // chain tick expires after 2 min without a swap
   });
 });
+
+describe('DexScreener prices off by a decimals factor', () => {
+  // seen live: a Meteora curve coin listed at $0.43 market cap while its reserves (and real trades) said ~$95K
+  const MINT = 'ENcBgt7nKg3598ovp4TZZKVbM7xPbaj6LxY47ujxRv9s';
+  const pair = (priceNative: number) => [{
+    chainId: 'solana', dexId: 'meteoradbc', pairAddress: '45Qvg9ZCdR8aF4iUP2XR6gkpyBPHVd5UudyCCbPK7za7',
+    baseToken: { address: MINT, symbol: 'X', name: 'X' },
+    quoteToken: { address: 'So11111111111111111111111111111111111111112', symbol: 'SOL' },
+    priceNative: String(priceNative), priceUsd: String(priceNative * 56),
+    liquidity: { usd: 11_200, base: 100_000_000, quote: 100 }, // 100 SOL for 100M tokens: 1e-6 SOL each
+    marketCap: priceNative * 56 * 1e9,
+  }];
+
+  it('takes price and market cap from the reserves when DexScreener is far off', () => {
+    const m = marketFromPairs('solana', pair(1e-12), MINT, 56)!;
+    expect(m.priceUsd).toBeCloseTo(5.6e-5, 10);
+    expect(m.context.mcap_usd).toBeCloseTo(56_000, 0);
+  });
+
+  it('keeps DexScreener figures that agree with the reserves', () => {
+    const m = marketFromPairs('solana', pair(1.2e-6), MINT, 56)!; // 20% off: fees, a stale tick
+    expect(m.context.mcap_usd).toBeCloseTo(1.2e-6 * 56 * 1e9, 0);
+  });
+});
