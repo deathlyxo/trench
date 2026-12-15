@@ -28,6 +28,8 @@ const state = {
   mode: 'market' as Mode,
   sellPct: 100,
   tab: 'positions' as Tab,
+  /** Activity tab filter */
+  activityChain: 'all' as Chain | 'all',
   sending: false,
   detectSeq: 0,
   windowId: -1,
@@ -101,7 +103,9 @@ function avatar(target: HTMLElement, t: AvatarToken, pooled = false) {
     }
   }
 
-  const url = [images.known.get(key), t.image && viaGateway(t.image), t.image].find((u): u is string => !!u && !badImages.has(u));
+  const url = [images.known.get(key), t.image && viaGateway(t.image), t.image]
+    .flatMap((u) => (u ? [images.thumb(u), u] : []))
+    .find((u) => !badImages.has(u));
   if (!url) {
     if (!target.firstChild || target.firstElementChild) target.replaceChildren(document.createTextNode(t.symbol.slice(0, 2).toUpperCase() || '?'));
     images.tokenImage(t.chain, t.address).then((u) => {
@@ -603,14 +607,16 @@ function renderList() {
   renderGen++;
   const w = state.w!;
   document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)));
+  $('act-chain').hidden = state.tab !== 'activity';
   const list = $('list');
   let rows: HTMLElement[] = [];
   if (state.tab === 'positions') {
     rows = Object.values(w.positions).filter((p) => p.qty > 0).sort((a, b) => b.openedAt - a.openedAt).map(positionRow);
     if (!rows.length) rows = [el('div', 'none', 'No open positions yet.')];
   } else if (state.tab === 'activity') {
-    rows = rounds(w.trades).slice(0, 100).map(roundRow);
-    if (!rows.length) rows = [el('div', 'none', 'Your paper trades show up here.')];
+    const c = state.activityChain;
+    rows = rounds(w.trades).filter((r) => c === 'all' || r.chain === c).slice(0, 100).map(roundRow);
+    if (!rows.length) rows = [el('div', 'none', c === 'all' ? 'Your paper trades show up here.' : `No ${CHAINS[c].short} trades yet.`)];
   } else {
     rows = w.orders.slice(0, 100).map(orderRow);
     if (!rows.length) rows = [el('div', 'none', 'No orders. Use Limit, Take profit or Stop loss.')];
@@ -786,6 +792,8 @@ function wire() {
   $('submit').onclick = () => void submit();
   $('t-copy').onclick = () => state.market && navigator.clipboard.writeText(state.market.address).then(() => toast('Address copied'));
   document.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]').forEach((b) => (b.onclick = () => ((state.tab = b.dataset.tab as Tab), renderList())));
+  const actChain = $('act-chain') as HTMLSelectElement;
+  actChain.onchange = () => ((state.activityChain = actChain.value as Chain | 'all'), renderList());
 
   const openSheet = () => (renderSheet(), ($('sheet').hidden = false));
   $('open-settings').onclick = openSheet;

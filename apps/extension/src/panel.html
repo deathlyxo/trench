@@ -132,6 +132,12 @@
         <button data-tab="positions" aria-pressed="true">Positions</button>
         <button data-tab="activity" aria-pressed="false">Activity</button>
         <button data-tab="orders" aria-pressed="false">Orders</button>
+        <select id="act-chain" class="act-chain" aria-label="Show activity for" hidden>
+          <option value="all">All chains</option>
+          <option value="solana">SOL</option>
+          <option value="bsc">BSC</option>
+          <option value="robinhood">RH</option>
+        </select>
       </div>
       <div id="list" class="list"></div>
     </section>

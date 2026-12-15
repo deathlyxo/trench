@@ -13,6 +13,11 @@ export function viaGateway(u: string): string {
   return m ? GATEWAY + m[1] : u;
 }
 
+/** A small resized copy (wsrv.nl, free image CDN): launchpad originals can be 450 KB+ and stall half-drawn. */
+export function thumb(u: string): string {
+  return u.startsWith('https://wsrv.nl/') ? u : `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=96&h=96&fit=cover&output=webp`;
+}
+
 const httpsOnly = (u: unknown) => (typeof u === 'string' && (/^(https|ipfs):\/\//.test(u) || BARE_CID.test(u)) ? viaGateway(u) : '');
 
 async function json(url: string, init?: RequestInit): Promise<any> {
@@ -69,10 +74,13 @@ async function ethCallString(chain: Chain, to: string, selector: string): Promis
 /** Launchpad coins that keep their picture in the contract: logo() (Pons and others on RH), tokenURI()/metaURI() → JSON (flap.sh on BSC). */
 async function onChain(chain: Chain, address: string): Promise<string> {
   if (chain === 'solana' || !CHAINS[chain].rpcHttp) return '';
-  const logo = httpsOnly(await ethCallString(chain, address, '0xfb7f21eb').catch(() => ''));
+  // logo(), tokenURI() (older flap.sh), metaURI() (newer flap.sh, a bare IPFS id), asked at once
+  const [logoRaw, tokenUri, metaUri] = await Promise.all(
+    ['0xfb7f21eb', '0x3c130d90', '0x67605787'].map((sel) => ethCallString(chain, address, sel).catch(() => '')),
+  );
+  const logo = httpsOnly(logoRaw);
   if (logo) return logo;
-  // tokenURI() (older flap.sh), metaURI() (newer flap.sh, a bare IPFS id): both point at JSON with an image
-  const uri = (await ethCallString(chain, address, '0x3c130d90').catch(() => '')) || (await ethCallString(chain, address, '0x67605787').catch(() => ''));
+  const uri = tokenUri || metaUri;
   const m = /^data:application\/json;base64,(.+)$/.exec(uri);
   if (m) return httpsOnly(JSON.parse(atob(m[1]))?.image);
   return httpsOnly(uri) ? httpsOnly((await json(httpsOnly(uri)))?.image) : '';
@@ -80,7 +88,11 @@ async function onChain(chain: Chain, address: string): Promise<string> {
 
 async function lookup(chain: Chain, address: string): Promise<string> {
   // shortcut: coins whose launchpad keeps the picture off-chain and that DexScreener/GeckoTerminal lack still show initials
-  if (chain === 'bsc') return (await fourMeme(address).catch(() => '')) || (await onChain(chain, address).catch(() => '')) || gecko(chain, address);
+  if (chain === 'bsc') {
+    // ask four.meme and the contract at once; four.meme wins when both answer
+    const [four, own] = await Promise.all([fourMeme(address).catch(() => ''), onChain(chain, address).catch(() => '')]);
+    return four || own || gecko(chain, address);
+  }
   if (chain !== 'solana') return (await onChain(chain, address).catch(() => '')) || gecko(chain, address);
   const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`).catch(() => null);
   const icon = Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';

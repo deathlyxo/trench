@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from 'vitest';
-import { abiString, viaGateway } from './images.ts';
+import { abiString, thumb, viaGateway } from './images.ts';
 
 const CID = 'bafkreibiue3p5nekm7fnqvrmwkhwybww5376mt4n3abjheun2odxfflm3i';
 
@@ -38,5 +38,13 @@ describe('bare IPFS ids', () => {
     expect(viaGateway('bafybeidpv55n6yn5dhrz6uqyvuee3hlfp27asy6t2fbfniwbjhfxwpmrey')).toBe('https://4everland.io/ipfs/bafybeidpv55n6yn5dhrz6uqyvuee3hlfp27asy6t2fbfniwbjhfxwpmrey');
     expect(viaGateway('QmWbAHYE3qSSi79JVQdq4QeP5gcBGo8m8YBJMkufLBgJ5W')).toBe('https://4everland.io/ipfs/QmWbAHYE3qSSi79JVQdq4QeP5gcBGo8m8YBJMkufLBgJ5W');
     expect(viaGateway('not-a-cid')).toBe('not-a-cid');
+  });
+});
+
+describe('thumb', () => {
+  it('wraps a picture once in the resizer', () => {
+    const t = thumb('https://static.four.meme/market/a b.png');
+    expect(t).toBe('https://wsrv.nl/?url=https%3A%2F%2Fstatic.four.meme%2Fmarket%2Fa%20b.png&w=96&h=96&fit=cover&output=webp');
+    expect(thumb(t)).toBe(t);
   });
 });
