@@ -4,13 +4,16 @@ import { CHAINS } from './chains.ts';
 
 const GATEWAY = 'https://4everland.io/ipfs/';
 
+const BARE_CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{50,})$/; // launchpads that store just the IPFS id
+
 /** ipfs.io is slow or unreachable on some networks (tested): serve IPFS content through a faster public gateway. */
 export function viaGateway(u: string): string {
+  if (BARE_CID.test(u)) return GATEWAY + u;
   const m = /^(?:ipfs:\/\/(?:ipfs\/)?|https:\/\/[^/]+\/ipfs\/)([A-Za-z0-9]{46,}.*)$/.exec(u);
   return m ? GATEWAY + m[1] : u;
 }
 
-const httpsOnly = (u: unknown) => (typeof u === 'string' && /^(https|ipfs):\/\//.test(u) ? viaGateway(u) : '');
+const httpsOnly = (u: unknown) => (typeof u === 'string' && (/^(https|ipfs):\/\//.test(u) || BARE_CID.test(u)) ? viaGateway(u) : '');
 
 async function json(url: string, init?: RequestInit): Promise<any> {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(8000) });
@@ -37,9 +40,48 @@ async function mintMetadata(address: string): Promise<string> {
   return uri ? httpsOnly((await json(uri))?.image) : '';
 }
 
+/** BSC: four.meme's own coin record (its fresh coins have no picture on DexScreener or GeckoTerminal yet). */
+async function fourMeme(address: string): Promise<string> {
+  const d = await json(`https://four.meme/meme-api/v1/private/token/get/v2?address=${address}`);
+  return httpsOnly(d?.data?.image);
+}
+
+/** Decodes an ABI-encoded string return value ('0x' + offset, length, bytes); '' if it isn't one. */
+export function abiString(hex: string): string {
+  const h = hex.startsWith('0x') ? hex.slice(2) : hex;
+  if (h.length < 128) return '';
+  const off = parseInt(h.slice(0, 64), 16) * 2;
+  const len = parseInt(h.slice(off, off + 64), 16);
+  const body = h.slice(off + 64, off + 64 + len * 2);
+  if (!(len > 0) || body.length !== len * 2) return '';
+  return new TextDecoder().decode(Uint8Array.from(body.match(/../g)!, (b) => parseInt(b, 16)));
+}
+
+async function ethCallString(chain: Chain, to: string, selector: string): Promise<string> {
+  const d = await json(CHAINS[chain].rpcHttp!, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data: selector }, 'latest'] }),
+  });
+  return typeof d?.result === 'string' ? abiString(d.result) : '';
+}
+
+/** Launchpad coins that keep their picture in the contract: logo() (Pons and others on RH), tokenURI()/metaURI() → JSON (flap.sh on BSC). */
+async function onChain(chain: Chain, address: string): Promise<string> {
+  if (chain === 'solana' || !CHAINS[chain].rpcHttp) return '';
+  const logo = httpsOnly(await ethCallString(chain, address, '0xfb7f21eb').catch(() => ''));
+  if (logo) return logo;
+  // tokenURI() (older flap.sh), metaURI() (newer flap.sh, a bare IPFS id): both point at JSON with an image
+  const uri = (await ethCallString(chain, address, '0x3c130d90').catch(() => '')) || (await ethCallString(chain, address, '0x67605787').catch(() => ''));
+  const m = /^data:application\/json;base64,(.+)$/.exec(uri);
+  if (m) return httpsOnly(JSON.parse(atob(m[1]))?.image);
+  return httpsOnly(uri) ? httpsOnly((await json(httpsOnly(uri)))?.image) : '';
+}
+
 async function lookup(chain: Chain, address: string): Promise<string> {
-  // shortcut: BSC/RH only have GeckoTerminal beyond DexScreener; brand-new coins there may still show initials
-  if (chain !== 'solana') return gecko(chain, address);
+  // shortcut: coins whose launchpad keeps the picture off-chain and that DexScreener/GeckoTerminal lack still show initials
+  if (chain === 'bsc') return (await fourMeme(address).catch(() => '')) || (await onChain(chain, address).catch(() => '')) || gecko(chain, address);
+  if (chain !== 'solana') return (await onChain(chain, address).catch(() => '')) || gecko(chain, address);
   const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`).catch(() => null);
   const icon = Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';
   return icon || (await mintMetadata(address).catch(() => '')) || gecko(chain, address);

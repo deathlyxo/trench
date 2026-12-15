@@ -65,7 +65,7 @@ export const CHAINS: Record<Chain, ChainConfig> = {
     presets: [0.01, 0.05, 0.1, 0.25],
     explorer: (a) => `https://bscscan.com/token/${a}`,
     // PublicNode: block subscriptions work, log subscriptions don't (tested), so pools are read once per new block
-    rpcHttp: null,
+    rpcHttp: 'https://bsc-rpc.publicnode.com',
     rpcWs: 'wss://bsc-rpc.publicnode.com',
   },
   robinhood: {
@@ -84,7 +84,7 @@ export const CHAINS: Record<Chain, ChainConfig> = {
     // shortcut: no settled public explorer URL for Robinhood Chain yet; link to DexScreener instead
     explorer: (a) => `https://dexscreener.com/robinhood/${a}`,
     // no free public websocket for Robinhood Chain yet: chart feed + polling only
-    rpcHttp: null,
+    rpcHttp: 'https://rpc.mainnet.chain.robinhood.com', // official, CORS *
     rpcWs: null,
   },
 };
