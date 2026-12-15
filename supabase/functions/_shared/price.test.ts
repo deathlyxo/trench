@@ -1,0 +1,60 @@
+// The shared reader (extension + server) on simulated DexScreener / GeckoTerminal answers, from the live cases.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readPrice } from './price.ts';
+
+const WETH_RH = '0x0bd7d308f8e1639fab988df18a8011f41eacad73';
+const COIN = '0x0e0d2c89a5a019fe1cf762e5e33187631dacc21b';
+const ETH_USD = 2000;
+
+/** Answers by URL: the chain coin's stablecoin pair, then whatever the test gives for the coin. */
+function serve(coinPairs: unknown[], gtPools: unknown[] = []) {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const u = String(url);
+    const body = u.includes(`/tokens/v1/robinhood/${WETH_RH}`)
+      ? [{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]
+      : u.includes('dexscreener') ? coinPairs
+      : u.includes('geckoterminal') ? { data: gtPools }
+      : {};
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const pair = (over: Record<string, unknown>) => ({
+  dexId: 'uniswap', pairAddress: '0xpool', baseToken: { address: COIN }, quoteToken: { address: WETH_RH, symbol: 'WETH' },
+  priceNative: '0.000001', priceUsd: '0.002', fdv: 2_000_000, marketCap: 2_000_000,
+  liquidity: { usd: 400_000, base: 100_000_000, quote: 100 }, // 100 ETH for 100M tokens: 1e-6 ETH each
+  ...over,
+});
+
+describe('readPrice', () => {
+  it('uses DexScreener when its price matches the reserves', async () => {
+    serve([pair({})]);
+    const r = (await readPrice('robinhood', COIN))!;
+    expect(r.source).toBe('dexscreener');
+    expect(r.mcapUsd).toBeCloseTo(2_000_000, 0);
+    expect(r.reserves).toEqual({ solReserve: 100, tokenReserve: 100_000_000 });
+  });
+
+  it('corrects a DexScreener price that is off by a decimals factor', async () => {
+    serve([pair({ priceNative: '0.000000000001', priceUsd: '0.000000002', fdv: 2, marketCap: 2 })]);
+    const r = (await readPrice('robinhood', COIN))!;
+    expect(r.mcapUsd).toBeCloseTo(2_000_000, -1);
+    expect(r.priceUsd).toBeCloseTo(0.002, 9);
+  });
+
+  it('skips an emptied pool and takes GeckoTerminal\'s busiest pool, market cap from price x supply', async () => {
+    const empty = pair({ liquidity: undefined, priceNative: '1e-15', priceUsd: '2e-12', fdv: 0.002 }); // supply still 1B
+    serve([empty], [
+      { relationships: { base_token: { data: { id: `robinhood_${COIN}` } }, dex: { data: { id: 'quiet-dex' } } },
+        attributes: { address: '0xquiet', base_token_price_usd: '0.0001', base_token_price_native_currency: '0.00000005', reserve_in_usd: '50000', fdv_usd: '100000', volume_usd: { h24: '10' } } },
+      { relationships: { base_token: { data: { id: `robinhood_${COIN}` } }, dex: { data: { id: 'busy-dex' } } },
+        // GeckoTerminal's own market cap broken; its price is right
+        attributes: { address: '0xbusy', base_token_price_usd: '0.0003', base_token_price_native_currency: '0.00000015', reserve_in_usd: '0.00001', market_cap_usd: '310000000', fdv_usd: '310000000', volume_usd: { h24: '90000' } } },
+    ]);
+    const r = (await readPrice('robinhood', COIN))!;
+    expect(r.source).toBe('geckoterminal');
+    expect(r.pair).toBe('0xbusy');
+    expect(r.mcapUsd).toBeCloseTo(300_000, -2); // 0.0003 x 1B, not 310M
+  });
+});

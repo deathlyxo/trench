@@ -1,0 +1,210 @@
+// One price reading for the extension (apps/extension/src/market.ts) and the server (record-trade): the same
+// sources in the same order with the same checks, so the panel, the chart lines and the server's trade check agree.
+//
+// Freshest and most exact first:
+//   Solana: the pump.fun bonding curve, then a PumpSwap pool, read from the chain (what the extension streams)
+//   then DexScreener: its price checked against its own reserves (it is sometimes off by a decimals factor), pools
+//        with no liquidity skipped (an emptied launch curve says nothing about today's price)
+//   then GeckoTerminal: the pool with the most trading (its listed liquidity can be wildly wrong); a PumpSwap pool
+//        found there is read from the chain too. Asked about a coin at most every 15 s (~30 calls a minute allowed).
+// Plain fetch and JSON only: runs in the browser extension and in Deno Edge Functions.
+import { PUMP_PROGRAM, decodePumpCurve, decodePumpSwapPool, fromBase64, pumpCurveAddress, pumpSwapReserves, type Reserves } from './solana.ts';
+
+export type PriceChain = 'solana' | 'bsc' | 'robinhood';
+
+export type Reading = {
+  mcapUsd: number;
+  priceUsd: number;
+  nativeUsd: number;
+  source: 'pump-curve' | 'pumpswap' | 'dexscreener' | 'geckoterminal';
+  /** the pool the reading came from (the extension streams it; the server can be told to read it) */
+  dex: string;
+  pair: string;
+  /** pool depth in native coin and tokens; estimated when only a USD liquidity figure was available */
+  reserves: Reserves | null;
+  estimated: boolean;
+};
+
+export const NETWORK: Record<PriceChain, { ds: string; gt: string; wrapped: string }> = {
+  solana: { ds: 'solana', gt: 'solana', wrapped: 'So11111111111111111111111111111111111111112' },
+  bsc: { ds: 'bsc', gt: 'bsc', wrapped: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' },
+  robinhood: { ds: 'robinhood', gt: 'robinhood', wrapped: '0x0bd7d308f8e1639fab988df18a8011f41eacad73' },
+};
+const STABLES = /^(USDC|USDT|USD1|USDG|FDUSD|DAI|USDC\.E|BUSD)$/i;
+const SOLANA_RPC = 'https://solana-rpc.publicnode.com';
+const PUMP_SUPPLY = 1e9; // every pump.fun coin mints exactly 1B tokens
+/** Least SOL a pool named by the extension must hold: a tiny pool picked by the client could be pushed around. Pools
+ * found on DexScreener or GeckoTerminal are read whatever their size: a drained pool's real state beats a stale listing. */
+export const MIN_POOL_SOL = 5;
+
+const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const same = (chain: PriceChain, a: string, b: string) => (chain === 'solana' ? a === b : a.toLowerCase() === b.toLowerCase());
+
+async function getJson(url: string, init?: RequestInit): Promise<any> {
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(5000), headers: { accept: 'application/json', ...init?.headers } });
+  if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
+  return r.json();
+}
+
+async function solanaRpc(method: string, params: unknown[]): Promise<any> {
+  const d = await getJson(SOLANA_RPC, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  return d?.result;
+}
+
+const nativeCache = new Map<PriceChain, { at: number; usd: number }>();
+
+/** USD price of the chain's coin from its deepest stablecoin pair on DexScreener. Cached 60 s, stale on errors. */
+export async function nativeUsd(chain: PriceChain): Promise<number> {
+  const hit = nativeCache.get(chain);
+  if (hit && Date.now() - hit.at < 60_000) return hit.usd;
+  try {
+    const pairs = await getJson(`https://api.dexscreener.com/tokens/v1/${NETWORK[chain].ds}/${NETWORK[chain].wrapped}`);
+    const best = (Array.isArray(pairs) ? pairs : [])
+      .filter((p: any) => same(chain, p.baseToken?.address ?? '', NETWORK[chain].wrapped) && STABLES.test(p.quoteToken?.symbol ?? ''))
+      .sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+    const usd = n(best?.priceUsd);
+    if (usd > 0) {
+      nativeCache.set(chain, { at: Date.now(), usd });
+      return usd;
+    }
+  } catch {
+    /* fall through to the stale value */
+  }
+  return hit?.usd ?? 0;
+}
+
+const reading = (r: Reserves, nUsd: number, supply: number, source: Reading['source'], dex: string, pair: string, estimated = false): Reading => {
+  const priceUsd = (r.solReserve / r.tokenReserve) * nUsd;
+  return { mcapUsd: priceUsd * supply, priceUsd, nativeUsd: nUsd, source, dex, pair, reserves: r, estimated };
+};
+
+/** A pump.fun coin still on its bonding curve (virtual reserves, exact). Null once it has graduated. */
+async function pumpCurve(address: string, nUsd: number): Promise<Reading | null> {
+  const curve = await pumpCurveAddress(address);
+  const v = (await solanaRpc('getAccountInfo', [curve, { encoding: 'base64' }]))?.value;
+  if (v?.owner !== PUMP_PROGRAM) return null;
+  const r = decodePumpCurve(fromBase64(v.data?.[0] ?? ''));
+  return r ? reading(r, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun', curve) : null;
+}
+
+/** A PumpSwap pool read from the chain, if it really holds this coin against SOL (and at least minSol of it). */
+export async function pumpSwap(pool: string, address: string, nUsd: number, supply: number, minSol = 0): Promise<Reading | null> {
+  const p = decodePumpSwapPool(fromBase64((await solanaRpc('getAccountInfo', [pool, { encoding: 'base64' }]))?.value?.data?.[0] ?? ''));
+  if (!p || (p.baseMint !== address && p.quoteMint !== address)) return null;
+  const vaults = (await solanaRpc('getMultipleAccounts', [[p.baseVault, p.quoteVault], { encoding: 'jsonParsed' }]))?.value;
+  const amount = (v: any) => {
+    const t = v?.data?.parsed?.info?.tokenAmount;
+    return t?.amount != null ? { raw: BigInt(t.amount), decimals: Number(t.decimals) } : null;
+  };
+  const base = amount(vaults?.[0]);
+  const quote = amount(vaults?.[1]);
+  const r = base && quote ? pumpSwapReserves(p, base, quote, NETWORK.solana.wrapped) : null;
+  return r && r.solReserve >= minSol ? reading(r, nUsd, supply, 'pumpswap', 'pumpswap', pool) : null;
+}
+
+/** DexScreener's busiest pool with liquidity, its price checked against its own reserves. */
+function fromPairs(chain: PriceChain, mine: any[], nUsd: number): Reading | null {
+  const best = mine.filter((p) => n(p.marketCap ?? p.fdv) > 0 && n(p.liquidity?.usd) > 0).sort((a, b) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+  if (!best) return null;
+  const solQuote = same(chain, best.quoteToken?.address ?? '', NETWORK[chain].wrapped);
+  const base = n(best.liquidity?.base);
+  const quote = n(best.liquidity?.quote);
+  const dsPrice = n(best.priceNative);
+  const poolPrice = solQuote && base > 0 && quote > 0 ? quote / base : 0;
+  const fix = poolPrice > 0 && dsPrice > 0 && Math.abs(Math.log(poolPrice / dsPrice)) > Math.log(2) ? poolPrice / dsPrice : 1;
+  const priceUsd = n(best.priceUsd) * fix;
+  const usd = nUsd > 0 ? nUsd : solQuote && dsPrice > 0 ? n(best.priceUsd) / dsPrice : 0;
+  // reserves: exact when quoted in the native coin; otherwise half the USD liquidity on each side
+  const reserves = poolPrice > 0 ? { solReserve: quote, tokenReserve: base } : usd > 0 && priceUsd > 0 ? { solReserve: n(best.liquidity?.usd) / 2 / usd, tokenReserve: n(best.liquidity?.usd) / 2 / priceUsd } : null;
+  return {
+    mcapUsd: n(best.marketCap ?? best.fdv) * fix, priceUsd, nativeUsd: usd, source: 'dexscreener',
+    dex: String(best.dexId ?? ''), pair: String(best.pairAddress ?? ''), reserves, estimated: poolPrice <= 0,
+  };
+}
+
+// GeckoTerminal allows ~30 calls a minute: ask about a coin at most every 15 s and keep its last answer through refusals.
+// Callers that overlap share the request already on its way.
+const gtCache = new Map<string, { at: number; got: number; pools: any[]; pending?: Promise<any[]> }>();
+async function gtPools(chain: PriceChain, address: string): Promise<any[]> {
+  const key = `${chain}:${address}`;
+  const hit = gtCache.get(key);
+  const now = Date.now();
+  if (hit?.pending) return hit.pending;
+  if (hit && now - hit.at < 15_000) return now - hit.got < 300_000 ? hit.pools : [];
+  const pending = getJson(`https://api.geckoterminal.com/api/v2/networks/${NETWORK[chain].gt}/tokens/${address}/pools?include=dex`).then(
+    (d) => {
+      const pools = (d?.data ?? []).filter((p: any) => {
+        const id = String(p.relationships?.base_token?.data?.id ?? '');
+        return same(chain, id.slice(id.indexOf('_') + 1), address);
+      });
+      gtCache.set(key, { at: now, got: Date.now(), pools });
+      return pools;
+    },
+    () => {
+      const kept = hit && now - hit.got < 300_000 ? hit.pools : [];
+      gtCache.set(key, { at: now, got: hit?.got ?? 0, pools: hit?.pools ?? [] }); // a refusal also waits 15 s
+      return kept;
+    },
+  );
+  gtCache.set(key, { at: now, got: hit?.got ?? 0, pools: hit?.pools ?? [], pending });
+  return pending;
+}
+
+/** GeckoTerminal's busiest pool (24 h volume, then liquidity); a PumpSwap pool there is read from the chain. */
+async function fromGecko(chain: PriceChain, address: string, nUsd: number, supply: number | null): Promise<Reading | null> {
+  const vol = (p: any) => n(p.attributes?.volume_usd?.h24);
+  const pools = (await gtPools(chain, address)).slice().sort((a, b) => vol(b) - vol(a) || n(b.attributes?.reserve_in_usd) - n(a.attributes?.reserve_in_usd));
+  const best = pools[0];
+  const a = best?.attributes;
+  if (!a) return null;
+  const dex = String(best.relationships?.dex?.data?.id ?? '');
+  const priceUsd = n(a.base_token_price_usd);
+  const priceNative = n(a.base_token_price_native_currency);
+  const usd = nUsd > 0 ? nUsd : priceUsd > 0 && priceNative > 0 ? priceUsd / priceNative : 0;
+  const coinSupply = supply ?? (priceUsd > 0 && n(a.fdv_usd) > 0 ? n(a.fdv_usd) / priceUsd : PUMP_SUPPLY);
+  if (chain === 'solana' && dex === 'pumpswap' && usd > 0) {
+    const live = await pumpSwap(String(a.address), address, usd, coinSupply).catch(() => null);
+    if (live) return live;
+  }
+  // price x supply: GeckoTerminal's own market-cap figure can be broken when its price isn't (seen: $310M for a $200K coin)
+  const mcapUsd = priceUsd * coinSupply;
+  if (!(priceUsd > 0 && mcapUsd > 0 && usd > 0)) return null;
+  const sol = n(a.reserve_in_usd) / 2 / usd;
+  return {
+    mcapUsd, priceUsd, nativeUsd: usd, source: 'geckoterminal', dex, pair: String(a.address ?? ''),
+    reserves: sol > 0 ? { solReserve: sol, tokenReserve: (sol * usd) / priceUsd } : null, estimated: true,
+  };
+}
+
+/**
+ * The reading both sides use. `pairs`: DexScreener's /tokens/v1 answer if the caller already has it. `pool`: a
+ * PumpSwap pool to read on chain (the server is told the pool the extension priced from; it is still checked).
+ */
+export async function readPrice(chain: PriceChain, address: string, opts: { pairs?: unknown; pool?: string } = {}): Promise<Reading | null> {
+  const nUsd = await nativeUsd(chain);
+  if (chain === 'solana' && nUsd > 0) {
+    const curve = await pumpCurve(address, nUsd).catch(() => null);
+    if (curve) return curve;
+  }
+  const pairs = opts.pairs ?? (await getJson(`https://api.dexscreener.com/tokens/v1/${NETWORK[chain].ds}/${address}`).catch(() => []));
+  const mine = (Array.isArray(pairs) ? pairs : []).filter((p: any) => same(chain, p?.baseToken?.address ?? '', address));
+  // supply from any listed pair: fdv / price holds even when DexScreener's decimals are off (both scale together)
+  const listed = mine.find((p: any) => n(p.fdv) > 0 && n(p.priceUsd) > 0);
+  const supply = listed ? n(listed.fdv) / n(listed.priceUsd) : null;
+  if (chain === 'solana' && nUsd > 0) {
+    const ps = mine.filter((p: any) => p.dexId === 'pumpswap').sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+    if (ps?.pairAddress) {
+      const listed = await pumpSwap(ps.pairAddress, address, nUsd, supply ?? PUMP_SUPPLY).catch(() => null);
+      if (listed) return listed;
+    }
+    if (opts.pool && opts.pool !== ps?.pairAddress) {
+      const named = await pumpSwap(opts.pool, address, nUsd, supply ?? PUMP_SUPPLY, MIN_POOL_SOL).catch(() => null);
+      if (named) return named;
+    }
+  }
+  return fromPairs(chain, mine, nUsd) ?? (await fromGecko(chain, address, nUsd, supply));
+}

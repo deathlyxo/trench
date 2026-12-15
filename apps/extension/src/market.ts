@@ -4,6 +4,7 @@ import { EVM_CHAINS, type Chain, type PageToken } from '@trench/shared';
 import type { MarketContext } from '../../../supabase/functions/_shared/market.ts';
 import { CHAINS, normAddress } from './chains.ts';
 import { PUMP_PROGRAM, decodePumpCurve, fromBase64, pumpCurveAddress } from './pools.ts';
+import { nativeUsd as sharedNativeUsd, readPrice, type Reading } from '../../../supabase/functions/_shared/price.ts';
 
 export type Market = {
   chain: Chain;
@@ -261,27 +262,9 @@ async function getJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-const nativeCache = new Map<Chain, { at: number; usd: number }>();
-
-/** USD price of a chain's native coin, from its deepest wrapped-native/stablecoin pair. Cached 60 s. */
+/** USD price of a chain's coin: the shared reader's (cached 60 s), so the extension and the server use the same. */
 export async function nativeUsd(chain: Chain): Promise<number | null> {
-  const hit = nativeCache.get(chain);
-  if (hit && Date.now() - hit.at < 60_000) return hit.usd;
-  try {
-    const c = CHAINS[chain];
-    const pairs = (await getJson(`${DS}/tokens/v1/${c.ds}/${c.wrapped}`)) as DexPair[];
-    const best = (Array.isArray(pairs) ? pairs : [])
-      .filter((p) => normAddress(chain, p.baseToken?.address ?? '') === c.wrapped && STABLES.test(p.quoteToken?.symbol ?? ''))
-      .sort((a, b) => Number(b.liquidity?.usd) - Number(a.liquidity?.usd))[0];
-    const usd = Number(best?.priceUsd);
-    if (usd > 0) {
-      nativeCache.set(chain, { at: Date.now(), usd });
-      return usd;
-    }
-  } catch {
-    /* fall through to the stale value */
-  }
-  return hit?.usd ?? null;
+  return (await sharedNativeUsd(chain)) || null;
 }
 
 const PUMP_SUPPLY = 1_000_000_000; // every pump.fun coin mints exactly 1B tokens
@@ -339,6 +322,48 @@ export async function marketFromPumpCurve(token: string, nUsd: number | null, no
   };
 }
 
+/** Names, picture and activity from any listed pair, even one without liquidity (pricing comes from the reading). */
+function bareFromPairs(chain: Chain, pairs: unknown, want: string, now = Date.now()): Market | null {
+  const p = (Array.isArray(pairs) ? (pairs as DexPair[]) : []).find((x) => normAddress(chain, x?.baseToken?.address ?? '') === want);
+  if (!p) return null;
+  return {
+    chain, address: want, symbol: text(p.baseToken?.symbol, 32), name: text(p.baseToken?.name, 64), image: safeImage(p.info?.imageUrl),
+    pool: { solReserve: 0, tokenReserve: 0 }, priceUsd: 0, nativeUsd: 0, estimated: true, source: 'dexscreener', updatedAt: now,
+    labels: Array.isArray(p.labels) ? p.labels.map((l) => text(l, 16)) : [],
+    context: {
+      mcap_usd: null, liq_usd: null,
+      age_s: p.pairCreatedAt ? Math.max(0, Math.round((now - p.pairCreatedAt) / 1000)) : null,
+      chg_m5_pct: num(p.priceChange?.m5), chg_h1_pct: num(p.priceChange?.h1),
+      buys_m5: num(p.txns?.m5?.buys), sells_m5: num(p.txns?.m5?.sells), vol_h1_usd: num(p.volume?.h1),
+      dex: text(p.dexId, 32), pair: text(p.pairAddress, 80),
+    },
+  };
+}
+
+/** Price, market cap, pool depth and the pool to stream: from the shared reading. No reading, no tradable pool. */
+export function withReading(m: Market | null, r: Reading | null): Market | null {
+  if (!r?.reserves) return m && m.priceUsd > 0 && m.pool.solReserve > 0 ? m : null;
+  const base = m ?? { chain: 'solana', address: '', symbol: '', name: '', image: '', labels: [], updatedAt: Date.now(), context: {} as Market['context'] } as unknown as Market;
+  const sol = r.reserves.solReserve;
+  return {
+    ...base,
+    pool: { solReserve: sol, tokenReserve: r.reserves.tokenReserve },
+    priceUsd: r.priceUsd,
+    nativeUsd: r.nativeUsd,
+    estimated: r.estimated,
+    source: r.source === 'pump-curve' || r.source === 'pumpswap' ? 'chain' : r.source,
+    context: {
+      ...base.context,
+      mcap_usd: r.mcapUsd,
+      // on a pump.fun curve only the real SOL counts as liquidity (the 30 virtual SOL is not there to sell into)
+      // from the reading's own reserves (listed liquidity figures can be wildly wrong)
+      liq_usd: r.dex === 'pumpfun' ? Math.max(0, 2 * (sol - PUMP_VIRTUAL_SOL) * r.nativeUsd) : 2 * sol * r.nativeUsd,
+      dex: r.dex,
+      pair: r.pair,
+    },
+  };
+}
+
 const marketCache = new Map<string, { at: number; market: Market | null }>();
 // GeckoTerminal allows ~30 calls a minute: ask it about a coin at most every 15 s, and keep its last answer through refusals.
 const gtCache = new Map<string, { tried: number; got: number; market: Market | null }>();
@@ -365,16 +390,20 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
   const hit = marketCache.get(key);
   if (!fresh && hit && Date.now() - hit.at < 2000) return hit.market && withLive(hit.market);
   const c = CHAINS[chain];
-  const [pairs, nUsd] = await Promise.all([getJson(`${DS}/tokens/v1/${c.ds}/${token}`), nativeUsd(chain)]);
-  let market = marketFromPairs(chain, pairs, token, nUsd);
-  // too new for DexScreener: a pump.fun coin on its curve can be read from the chain
-  if (!market && chain === 'solana') market = await marketFromPumpCurve(normAddress(chain, token), nUsd).catch(() => null);
+  const want = normAddress(chain, token);
+  const [pairs, nUsd] = await Promise.all([getJson(`${DS}/tokens/v1/${c.ds}/${token}`).catch(() => []), nativeUsd(chain)]);
+  // price, market cap and pool depth: the shared reading (the server checks trades with the same one)
+  const reading = await readPrice(chain, want, { pairs }).catch(() => null);
+  // names, picture, age, volume: from whichever source has them
+  let market = marketFromPairs(chain, pairs, token, nUsd) ?? bareFromPairs(chain, pairs, want);
+  if (!market && chain === 'solana') market = await marketFromPumpCurve(want, nUsd).catch(() => null);
   if (!market) market = await geckoMarket(chain, token, key);
+  market = withReading(market, reading);
   marketCache.set(key, { at: Date.now(), market });
   return market && withLive(market);
 }
 
-/** Many prices at once (portfolio, orders). Returns chain:address → Market. DexScreener only, 30 per request. */
+/** Many prices at once (portfolio, orders). Returns chain:address → Market. DexScreener 30 per request, each priced by the shared reader. */
 export async function fetchMarkets(items: { chain: Chain; address: string }[]): Promise<Map<string, Market>> {
   const out = new Map<string, Market>();
   const byChain = new Map<Chain, string[]>();
@@ -385,13 +414,15 @@ export async function fetchMarkets(items: { chain: Chain; address: string }[]): 
       for (let i = 0; i < addrs.length; i += 30) {
         const chunk = addrs.slice(i, i + 30);
         const pairs = await getJson(`${DS}/tokens/v1/${CHAINS[chain].ds}/${chunk.join(',')}`).catch(() => []);
-        for (const a of chunk) {
-          const m = marketFromPairs(chain, pairs, a, nUsd);
+        await Promise.all(chunk.map(async (a) => {
+          const mine = (Array.isArray(pairs) ? pairs : []).filter((p: DexPair) => normAddress(chain, p?.baseToken?.address ?? '') === a);
+          const reading = await readPrice(chain, a, { pairs: mine }).catch(() => null);
+          const m = withReading(marketFromPairs(chain, mine, a, nUsd) ?? bareFromPairs(chain, mine, a), reading);
           if (m) {
             out.set(`${chain}:${a}`, withLive(m));
             marketCache.set(`${chain}:${a}`, { at: Date.now(), market: m });
           }
-        }
+        }));
       }
     }),
   );
