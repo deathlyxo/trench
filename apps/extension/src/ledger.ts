@@ -57,6 +57,8 @@ export type Trade = TokenMeta & {
   /** buys: none; sells: realised P&L in native */
   pnl?: number;
   synced: boolean;
+  /** why record-trade refused it (shown as "not on profile"); unset while not tried or still retrying */
+  syncError?: string;
 };
 
 export type OrderKind = 'limit' | 'tp' | 'sl';

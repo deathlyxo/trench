@@ -10,6 +10,7 @@ import { BREAKEVEN, avgPrices, exitValue, posKey, quote, rounds, summary, type R
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
+import * as api from './api.ts';
 import * as wallet from './wallet.ts';
 import * as images from './images.ts';
 import { viaGateway } from './images.ts';
@@ -671,6 +672,12 @@ function roundRow(r: Round) {
     : `MC ${f.usd(r.entryMcap, 2)} → ${f.usd(r.exitMcap, 2)} · ${f.ago(r.lastAt)} ago`;
   const row = el('button', 'item', '', [...tokenCell(r, mcaps), right]);
   row.title = `${r.buys} buy${r.buys === 1 ? '' : 's'}, ${r.sells} sell${r.sells === 1 ? '' : 's'}`;
+  // a fill the server refused (its market reading disagreed, or it arrived too late) stays local only
+  const refused = state.w!.trades.find((t) => t.chain === r.chain && t.address === r.address && t.ts >= r.openedAt && t.ts <= r.lastAt && t.syncError);
+  if (refused) {
+    right.append(el('span', 'badge-off', 'Not on profile'));
+    row.title += ` · not on your profile: ${refused.syncError}`;
+  }
   row.onclick = () => openToken(r.chain, r.address);
   return row;
 }
@@ -737,7 +744,36 @@ async function submit() {
   }
 }
 
+/** HQ profile section of the sheet: email-code sign-in, or who is signed in with a link to their profile. */
+async function renderHq() {
+  if (!api.configured) return;
+  $('hq').hidden = false;
+  const s = await api.session();
+  $('hq-out').hidden = Boolean(s);
+  $('hq-in').hidden = !s;
+  if (!s) return;
+  const handle = await api.myHandle().catch(() => null);
+  $('hq-who').textContent = handle ? `@${handle}` : (s.user.email ?? '');
+  const link = $<HTMLAnchorElement>('hq-profile');
+  link.href = handle ? `${api.SITE_URL}/u/?h=${encodeURIComponent(handle)}` : `${api.SITE_URL}/account`;
+  link.textContent = handle ? 'View profile' : 'Pick a handle on the site';
+}
+
+function wireHq() {
+  if (!api.configured) return;
+  $('hq-connect').onclick = () => void chrome.tabs.create({ url: `${api.SITE_URL}/connect/` });
+  // the session is saved by the background once the site hands it over: refresh this section when it lands
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('sb-')) && !$('sheet').hidden) void renderHq();
+  });
+  $('hq-signout').onclick = async () => {
+    await api.signOut();
+    void renderHq();
+  };
+}
+
 function renderSheet() {
+  void renderHq();
   const w = state.w!;
   const c = activeChain();
   $<HTMLSelectElement>('set-slip').value = String(w.settings.slippageBps);
@@ -798,6 +834,7 @@ function wire() {
   $('meta-slip').onclick = openSheet;
   $('meta-speed').onclick = openSheet;
   $('close-settings').onclick = () => ($('sheet').hidden = true);
+  wireHq();
   $('sheet').onclick = (e) => e.target === $('sheet') && ($('sheet').hidden = true);
   $<HTMLSelectElement>('set-slip').onchange = (e) => void wallet.updateSettings({ slippageBps: Number((e.target as HTMLSelectElement).value) });
   $<HTMLSelectElement>('set-lines').onchange = (e) => void wallet.updateSettings({ chartLines: (e.target as HTMLSelectElement).value === 'on' });
@@ -933,6 +970,7 @@ async function init() {
   setInterval(() => visible() && void refreshMarket(), 3000);
   setInterval(() => visible() && void pollUnstreamed(), 3000);
   setInterval(() => visible() && void wallet.checkOrders().catch(console.error), 5000);
+  setInterval(() => void wallet.syncTrades().catch(console.error), 5000); // retries for fills the network dropped
   // positions that stream live only need an occasional API mark (stored, for the background and HQ sync)
   setInterval(() => visible() && void wallet.markPositions().catch(console.error), 15000);
   // refresh pool addresses / supply and pick up new or closed positions

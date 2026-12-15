@@ -1,7 +1,8 @@
 // Opens the side panel from the toolbar icon, and fills limit / take-profit / stop-loss orders while the
 // panel is closed (Chrome's minimum alarm period is 30 s; the open panel checks every few seconds).
 import type { Chain } from '@trench/shared';
-import { LIVE_TICK, OPEN_PANEL, type LiveTick } from './lines-protocol.ts';
+import * as api from './api.ts';
+import { LINK_SESSION, LIVE_TICK, OPEN_PANEL, type LiveTick } from './lines-protocol.ts';
 import { applyTick } from './market.ts';
 import { checkOrders, markPositions } from './wallet.ts';
 
@@ -28,6 +29,21 @@ chrome.runtime.onMessage.addListener((msg: { type?: string }, sender) => {
   const tabId = sender.tab?.id;
   if (msg?.type !== OPEN_PANEL || tabId == null || !TRADING.test(sender.tab?.url ?? '')) return;
   chrome.sidePanel.open({ tabId }).catch(() => {});
+});
+
+// The HQ site's /connect page (via link.ts) hands over a one-time sign-in pass for the account signed in there.
+// Accepted only from the site's own pages; redeeming it gives the extension its own session.
+chrome.runtime.onMessage.addListener((msg: { type?: string; tokenHash?: unknown }, sender, sendResponse) => {
+  if (msg?.type !== LINK_SESSION) return;
+  if (!api.configured || !sender.tab || !sender.url || new URL(sender.url).origin !== new URL(api.SITE_URL).origin || typeof msg.tokenHash !== 'string') {
+    sendResponse({ ok: false, error: 'not_allowed' });
+    return;
+  }
+  api.redeemLink(msg.tokenHash).then(
+    () => sendResponse({ ok: true }),
+    (e: Error) => sendResponse({ ok: false, error: e.message }),
+  );
+  return true; // answers asynchronously
 });
 
 // Service workers restart often; make sure the alarm exists every time this one wakes.

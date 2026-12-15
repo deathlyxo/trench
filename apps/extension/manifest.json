@@ -19,6 +19,11 @@
       "js": ["chart-lines.js"],
       "world": "MAIN",
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+      "js": ["link.js"],
+      "run_at": "document_idle"
     }
   ],
   "host_permissions": [

@@ -144,6 +144,18 @@
 
       <div id="all-chains" class="summary all-chains"></div>
 
+      <div id="hq" hidden>
+        <div class="card-title">HQ profile</div>
+        <div id="hq-out">
+          <button id="hq-connect" class="btn">Connect to Trench HQ</button>
+          <p class="muted small">Opens the HQ site and connects this panel to the account you're signed in with there. Then each trade is checked by the server and added to your profile.</p>
+        </div>
+        <div id="hq-in" hidden>
+          <p class="small">Signed in as <b id="hq-who"></b></p>
+          <div class="hq-actions"><a id="hq-profile" class="btn sm" target="_blank" rel="noopener"></a><button id="hq-signout" class="btn sm">Sign out</button></div>
+        </div>
+      </div>
+
       <div class="card-title">Paper balances</div>
       <div id="balances" class="balances"></div>
 

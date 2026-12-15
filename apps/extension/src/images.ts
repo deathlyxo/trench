@@ -109,7 +109,8 @@ export function tokenImage(chain: Chain, address: string): Promise<string> {
   if (!p) {
     p = lookup(chain, address).catch(() => '').then((u) => {
       if (u) known.set(key, u);
-      else setTimeout(() => pending.delete(key), 60_000); // a brand-new coin may get a picture soon: try again later
+      // nothing yet (a slow or refused lookup, or a coin too new for any source): look again soon
+      else setTimeout(() => pending.delete(key), 15_000);
       return u;
     });
     pending.set(key, p);

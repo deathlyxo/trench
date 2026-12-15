@@ -178,6 +178,9 @@ select, .field.row input {
 .bal input { width: 64px; height: 24px; padding: 0 var(--t-space-2); background: var(--t-bg); border: 1px solid var(--t-border); border-radius: var(--t-radius-sm); outline: none; }
 .btn { height: var(--t-control-h); padding: 0 var(--t-space-3); border-radius: var(--t-radius-sm); background: var(--t-surface-2); border: 1px solid var(--t-border); font-weight: var(--t-fw-medium); }
 .btn.sm { height: 24px; font-size: var(--t-fs-sm); }
+.hq-actions { display: flex; gap: var(--t-space-2); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.badge-off { font-size: var(--t-fs-xs); color: var(--t-down); }
 .btn.danger { color: var(--t-down); border-color: var(--t-down-soft); background: var(--t-down-soft); }
 
 .toast {

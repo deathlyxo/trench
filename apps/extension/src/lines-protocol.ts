@@ -60,3 +60,6 @@ export function tickFromClose(
 
 /** content.ts → background: the user clicked or typed on a trading page, so the side panel may be opened. */
 export const OPEN_PANEL = 'trench-open-panel';
+
+/** link.ts (on the HQ site's /connect page) → background: a one-time sign-in pass for the extension. */
+export const LINK_SESSION = 'trench-link-session';

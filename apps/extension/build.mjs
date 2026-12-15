@@ -26,11 +26,12 @@ const options = {
     // public values (the anon key is meant to ship to clients); the service-role key must never be here
     __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL ?? ''),
     __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ''),
+    __SITE_URL__: JSON.stringify(process.env.SITE_URL || 'http://localhost:3000'),
   },
 };
 
 // content scripts can't be ES modules: bundle them as classic scripts
-const contentOptions = { ...options, entryPoints: ['src/content.ts', 'src/chart-lines.ts'], format: 'iife' };
+const contentOptions = { ...options, entryPoints: ['src/content.ts', 'src/chart-lines.ts', 'src/link.ts'], format: 'iife' };
 
 if (watch) {
   await (await context(options)).watch();

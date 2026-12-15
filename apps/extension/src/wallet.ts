@@ -7,6 +7,7 @@ import {
   applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill,
   type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
 } from './ledger.ts';
+import * as api from './api.ts';
 import { fetchMarket, fetchMarkets, withLive, type Market } from './market.ts';
 
 const KEY = 'trench.paper';
@@ -67,7 +68,7 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
   // the API can be slow or rate-limited: then fill at the newest price we already have (live ticks laid over the quote)
   const live = (await fetchMarket(ref.chain, ref.address, true).catch(() => null)) ?? withLive(ref);
 
-  return mutate((s) => {
+  const filled = await mutate((s) => {
     // the balance or position may have changed while the order was in flight (another fill, the background)
     const position = s.positions[posKey(ref.chain, ref.address)]?.qty ?? 0;
     const finalAmount = side === 'buy' ? amount : Math.min(amount, position);
@@ -94,6 +95,34 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
     };
     applyTrade(s, trade, { pool: pool.pool, mcapUsd: pool.context.mcap_usd });
     return trade;
+  });
+  void syncTrades().catch(console.error); // straight to the profile while the market still matches
+  return filled;
+}
+
+/** record-trade checks a fill against the market as it is now, so only fresh fills can still be sent. */
+const SYNC_WINDOW_MS = 80_000;
+
+/**
+ * Sends signed-in fills to the HQ profile. Each is marked synced, or refused with the reason; network errors and
+ * rate limits are retried on the next call while the fill is fresh. Safe to run from several contexts at once:
+ * the server keys each trade by its id.
+ */
+export async function syncTrades(): Promise<void> {
+  if (!api.configured) return;
+  await navigator.locks.request(`${KEY}.sync`, { ifAvailable: true }, async (lock) => {
+    if (!lock || !(await api.session())) return;
+    const due = (await load()).trades.filter(
+      (t) => t.status === 'filled' && !t.synced && !t.syncError && t.mcapUsd != null && Date.now() - t.ts < SYNC_WINDOW_MS,
+    );
+    for (const t of due) {
+      const r = await api.recordTrade(t);
+      if (!r.ok && r.retry) continue;
+      await mutate((s) => {
+        const x = s.trades.find((y) => y.id === t.id);
+        if (x) Object.assign(x, r.ok ? { synced: true } : { syncError: r.error });
+      });
+    }
   });
 }
 
