@@ -132,3 +132,34 @@ describe('my_rounds', () => {
     await expect(as(db, 'anon', `select my_rounds()`)).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('reset_practice', () => {
+  it('deletes only the caller’s practice accounts and everything on them', async () => {
+    const u = await newUser(db);
+    await as(db, { user: u }, `insert into profiles (user_id, handle, is_public) values ($1, 'resetter', true)`, [u]);
+    const sol = await account(u, 'solana');
+    await roundTrip(u, sol.id, 'solana', 'Ae8z3LVmbTaWJsj3fH9vfGv4wiDrPsoWuQGGGCVGpump', UNIT / 100n);
+    await account(u, 'bsc');
+    const before = await as<{ n: string }>(db, 'service', `select count(*)::text n from trades t join accounts a on a.id = t.account_id where a.user_id = $1`, [u]);
+    expect(before[0]!.n).toBe('2');
+
+    await as(db, { user: u }, `select reset_practice()`);
+    const left = await as<{ a: string; t: string; l: string }>(db, 'service', `
+      select (select count(*) from accounts where user_id = $1)::text a,
+             (select count(*) from trades t join accounts a on a.id = t.account_id where a.user_id = $1)::text t,
+             (select count(*) from ledger l join accounts a on a.id = l.account_id where a.user_id = $1)::text l`, [u]);
+    expect(left[0]).toEqual({ a: '0', t: '0', l: '0' });
+    const [{ p }] = await as<{ p: Record<string, any> }>(db, 'anon', `select public_profile('resetter') p`);
+    expect(p.rounds).toEqual([]);
+    expect(p.stats).toBeNull();
+
+    // other traders keep theirs; a fresh account opens with the starting balance
+    const [{ r }] = await as<{ r: unknown[] }>(db, { user }, `select my_rounds('robinhood') r`);
+    expect(r).toHaveLength(1);
+    expect((await account(u, 'solana')).cash).toBe('10000000000');
+  });
+
+  it('is only for signed-in users', async () => {
+    await expect(as(db, 'anon', `select reset_practice()`)).rejects.toThrow(/permission denied/);
+  });
+});

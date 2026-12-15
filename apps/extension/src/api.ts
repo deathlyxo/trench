@@ -37,6 +37,12 @@ export async function redeemLink(tokenHash: string) {
 
 export const signOut = () => supabase!.auth.signOut();
 
+/** Wallet reset: deletes the signed-in user's practice accounts on the site too (trades, positions, profile stats). */
+export async function resetProfile() {
+  const { error } = await supabase!.rpc('reset_practice');
+  if (error) throw error;
+}
+
 /** The signed-in user's public handle, or null until they pick one on the site. */
 export async function myHandle(): Promise<string | null> {
   const s = await session();

@@ -849,7 +849,17 @@ function wire() {
     if (v.length) void wallet.updateSettings({ sellPresets: v });
   };
   $('reset').onclick = async () => {
-    if (!confirm('Reset the paper wallet on every chain? Positions, history and orders are deleted.')) return;
+    const linked = api.configured && Boolean(await api.session());
+    const what = linked ? 'Positions, history and orders are deleted, and your profile on the site starts over too.' : 'Positions, history and orders are deleted.';
+    if (!confirm(`Reset the paper wallet on every chain? ${what}`)) return;
+    if (linked) {
+      // site first: if that fails, keep the local wallet as it is so the two stay in step
+      try {
+        await api.resetProfile();
+      } catch (e) {
+        return toast(`Couldn't reset your profile on the site, so nothing was reset: ${(e as Error).message}`, 'fail');
+      }
+    }
     await wallet.reset();
     toast('Paper wallet reset', 'ok');
     renderSheet();
