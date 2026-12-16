@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// no server in tests: the chain-computed stats are unavailable, so the card uses RugCheck / GoPlus (as when offline)
+vi.mock('./api.ts', () => ({ supabase: null }));
 import { tokenSafety } from './safety.ts';
 
 const POOL = 'FGsp5jjxcVCE5aGEMvN2dLEqj7GRewpF2MJVJjJark3i';

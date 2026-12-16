@@ -186,7 +186,8 @@
   "functions": {
     "place-order": { "verify_jwt": false },
     "record-trade": { "verify_jwt": false },
-    "link-extension": { "verify_jwt": false }
+    "link-extension": { "verify_jwt": false },
+    "token-stats": { "verify_jwt": false }
   },
 
   "auth": {

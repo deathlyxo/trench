@@ -4,10 +4,13 @@
 //   BSC / RH: GoPlus token security (holders, top holders, dev holding, mintable, tax, honeypot, pausing / blacklist,
 //        LP locked or burned)
 //   every chain: DexScreener's paid-listing check ("Dex Paid")
-// Snipers, bundlers, phishing and fresh-wallet shares are the terminals' own wallet analytics: no free source has them.
+// SOL holders, Top 10, Dev, bundlers, snipers and fresh wallets: computed from the chain by our token-stats function
+// (Helius), live; phishing is a terminal-only label with no public definition and is not shown.
 // Pools, AMMs and lockers are left out of "Top 10", like the terminals do: they aren't holders who can dump.
 import type { Chain } from '@trench/shared';
+import type { HolderStats } from '../../../supabase/functions/_shared/holders.ts';
 import { fromBase58, isOnCurve } from '../../../supabase/functions/_shared/solana.ts';
+import * as api from './api.ts';
 
 export type Health = 'good' | 'bad' | 'neutral';
 export type Stat = { label: string; value: string; health: Health; title?: string };
@@ -20,6 +23,9 @@ const TOP10_MAX = 20;
 const DEV_MAX = 5;
 const INSIDERS_MAX = 10;
 const TAX_MAX = 5;
+const BUNDLER_MAX = 10;
+const SNIPER_MAX = 10;
+const FRESH_MAX = 10;
 
 async function getJson(url: string): Promise<any> {
   const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
@@ -29,8 +35,19 @@ async function getJson(url: string): Promise<any> {
 
 const yesNo = (bad: boolean, label: string, title: string): Stat => ({ label, value: bad ? 'Yes' : 'No', health: bad ? 'bad' : 'good', title });
 
+/** Holder stats computed from the chain on our server (token-stats, Helius): live, and the only source of bundlers,
+ * snipers and fresh wallets. Null when unavailable (not configured, rate-limited): RugCheck's figures are used then. */
+async function chainStats(address: string): Promise<HolderStats | null> {
+  if (!api.supabase) return null;
+  const { data, error } = await api.supabase.functions.invoke('token-stats', { body: { chain: 'solana', address } });
+  return error || !data || typeof data.holders !== 'number' ? null : (data as HolderStats);
+}
+
 async function solana(address: string): Promise<Stat[]> {
-  const rc = await getJson(`https://api.rugcheck.xyz/v1/tokens/${address}/report`);
+  const [rc, live] = await Promise.all([
+    getJson(`https://api.rugcheck.xyz/v1/tokens/${address}/report`).catch(() => ({})),
+    chainStats(address).catch(() => null),
+  ]);
   const pools = new Set<string>((rc.markets ?? []).map((m: any) => String(m.pubkey)));
   for (const [k, v] of Object.entries((rc.knownAccounts ?? {}) as Record<string, { type?: string }>)) {
     if (v?.type === 'AMM' || v?.type === 'LOCKER') pools.add(k);
@@ -51,10 +68,20 @@ async function solana(address: string): Promise<Stat[]> {
   const dev = supply > 0 ? (n(rc.creatorBalance) / supply) * 100 : 0;
   const tax = n(rc.transferFee?.pct);
   const lp = (rc.markets ?? []).map((m: any) => n(m.lp?.lpLockedPct)).sort((a: number, b: number) => b - a)[0];
+  // live from the chain when our server has it; RugCheck's (minutes old) otherwise
+  const t10 = live ? live.top10Pct : top10;
+  const devPct = live?.devPct ?? dev;
+  const holders = live ? `${live.holders.toLocaleString('en')}${live.holdersCapped ? '+' : ''}` : n(rc.totalHolders).toLocaleString('en');
+  const from = live ? ' (live from the chain)' : ' (RugCheck)';
+  const extra: Stat[] = [];
+  if (live?.bundlerPct != null) extra.push({ label: 'Bundlers', value: pct(live.bundlerPct), health: live.bundlerPct > BUNDLER_MAX ? 'bad' : 'good', title: 'Still held by wallets that bought in the block the coin was created in' });
+  if (live?.sniperPct != null) extra.push({ label: 'Snipers', value: pct(live.sniperPct), health: live.sniperPct > SNIPER_MAX ? 'bad' : 'good', title: 'Still held by wallets that bought in the first few blocks after launch' });
+  if (live?.freshPct != null) extra.push({ label: 'Fresh wallets', value: pct(live.freshPct), health: live.freshPct > FRESH_MAX ? 'bad' : 'good', title: 'Held by top wallets whose first activity was less than a day ago' });
   return [
-    { label: 'Top 10', value: pct(top10), health: top10 > TOP10_MAX ? 'bad' : 'good', title: 'Share held by the 10 largest wallets (pools and lockers left out)' },
-    { label: 'Dev', value: pct(dev), health: dev > DEV_MAX ? 'bad' : 'good', title: "Share still in the creator's wallet" },
-    { label: 'Holders', value: n(rc.totalHolders).toLocaleString('en'), health: 'neutral' },
+    { label: 'Top 10', value: pct(t10), health: t10 > TOP10_MAX ? 'bad' : 'good', title: 'Share held by the 10 largest wallets (pools and lockers left out)' + from },
+    { label: 'Dev', value: pct(devPct), health: devPct > DEV_MAX ? 'bad' : 'good', title: "Share still in the creator's wallet" + from },
+    { label: 'Holders', value: holders, health: 'neutral', title: 'Wallets holding the coin' + from },
+    ...extra,
     { label: 'Insiders', value: pct(insiders), health: insiders > INSIDERS_MAX ? 'bad' : 'good', title: 'Top wallets RugCheck links to the same insider network' },
     yesNo(Boolean(rc.mintAuthority), 'Mint auth', 'Can the creator print more coins?'),
     yesNo(Boolean(rc.freezeAuthority), 'Freeze auth', "Can the creator freeze holders' coins?"),
@@ -98,11 +125,12 @@ async function dexPaid(chain: Chain, address: string): Promise<Stat> {
 
 const cache = new Map<string, { at: number; stats: Promise<Stat[]> }>();
 
-/** Stats for a coin, cached 30 s (the panel refreshes them every 30 s; these APIs are rate-limited). */
+/** Stats for a coin, cached 5 s: the panel refreshes them after trades on the coin (and every 30 s); the server keeps
+ * its own 10 s per-coin copy, so trades on a busy coin don't multiply calls. */
 export function tokenSafety(chain: Chain, address: string, poolAddresses: string[] = []): Promise<Stat[]> {
   const key = `${chain}:${address}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 30_000) return hit.stats;
+  if (hit && Date.now() - hit.at < 5_000) return hit.stats;
   const pools = new Set(poolAddresses.map((a) => a.toLowerCase()));
   const stats = Promise.all([
     (chain === 'solana' ? solana(address) : evm(chain, address, pools)).catch(() => [] as Stat[]),

@@ -187,6 +187,16 @@ function showEmpty(text: string) {
   render();
 }
 
+/** A trade on the coin on screen moved its holders: refresh Token info shortly (one refresh in flight at a time). */
+let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+function safetySoon() {
+  if (safetyTimer) return;
+  safetyTimer = setTimeout(() => {
+    safetyTimer = undefined;
+    if (state.market && !document.hidden) void renderSafety(state.market);
+  }, 3000);
+}
+
 /** Token info card: holder and safety stats for the coin on screen (loaded once per coin, cached a minute). */
 async function renderSafety(m: Market) {
   const key = `${m.chain}:${m.address}`;
@@ -208,7 +218,12 @@ async function renderSafety(m: Market) {
         })
       : [el('span', 'muted small', 'No holder data for this coin yet.')]),
   );
-  $('safety-note').textContent = m.chain === 'solana' ? 'Holders and safety: RugCheck · Dex Paid: DexScreener' : 'Holders and safety: GoPlus · Dex Paid: DexScreener';
+  $('safety-note').textContent =
+    m.chain === 'solana'
+      ? stats.some((s) => s.label === 'Bundlers')
+        ? 'Holders, Top 10, Dev, bundlers, snipers, fresh wallets: live from the chain · Safety: RugCheck · Dex Paid: DexScreener'
+        : 'Holders and safety: RugCheck · Dex Paid: DexScreener'
+      : 'Holders and safety: GoPlus · Dex Paid: DexScreener';
 }
 
 function setMarket(m: Market, isNew = false) {
@@ -953,6 +968,7 @@ function renderSoon() {
 
 const streams = new LiveStreams((chain, address, tick) => {
   applyTick(chain, address, tick);
+  if (state.market?.chain === chain && state.market.address === address) safetySoon();
   const m = state.market;
   if (m && m.chain === chain && m.address === address) state.market = withLive(m);
   renderSoon();
