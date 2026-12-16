@@ -102,27 +102,27 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
   return filled;
 }
 
-/** record-trade checks a fill against the market as it is now, so only fresh fills can still be sent. */
-const SYNC_WINDOW_MS = 80_000;
+/** Refusals from before the site recorded trades as filled: those trades are sent again. */
+const RETRY_ONCE = new Set(['stale', 'mcap_mismatch', 'amount_mismatch', 'no_server_price', 'network']);
 
 /**
- * Sends signed-in fills to the HQ profile. Each is marked synced, or refused with the reason; network errors and
- * rate limits are retried on the next call while the fill is fresh. Safe to run from several contexts at once:
- * the server keys each trade by its id.
+ * Puts every filled trade the site doesn't have yet on the profile, exactly as filled here: oldest first, so a coin's
+ * buys always arrive before its sells. Network errors and rate limits stop the pass (order matters) and it resumes on
+ * the next call. Safe to run from several contexts at once: the server keys each trade by its id.
  */
 export async function syncTrades(): Promise<void> {
   if (!api.configured) return;
   await navigator.locks.request(`${KEY}.sync`, { ifAvailable: true }, async (lock) => {
     if (!lock || !(await api.session())) return;
-    const due = (await load()).trades.filter(
-      (t) => t.status === 'filled' && !t.synced && !t.syncError && t.mcapUsd != null && Date.now() - t.ts < SYNC_WINDOW_MS,
-    );
+    const due = (await load()).trades
+      .filter((t) => t.status === 'filled' && !t.synced && t.mcapUsd != null && (!t.syncError || RETRY_ONCE.has(t.syncError)))
+      .sort((a, b) => a.ts - b.ts);
     for (const t of due) {
       const r = await api.recordTrade(t);
-      if (!r.ok && r.retry) continue;
+      if (!r.ok && r.retry) break;
       await mutate((s) => {
         const x = s.trades.find((y) => y.id === t.id);
-        if (x) Object.assign(x, r.ok ? { synced: true } : { syncError: r.error });
+        if (x) Object.assign(x, r.ok ? { synced: true, syncError: undefined } : { syncError: r.error });
       });
     }
   });

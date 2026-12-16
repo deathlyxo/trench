@@ -1,5 +1,6 @@
-// POST /functions/v1/record-trade: records one trade the extension filled, after checking it against the server's
-// own market reading (_shared/verify.ts). Writes go through claim_order + settle_order like place-order, so the
+// POST /functions/v1/record-trade: records one trade exactly as the extension filled it (its market cap, amounts and
+// fill time: the owner's decision, so the profile always matches the panel). The server still takes its own market
+// reading (_shared/price.ts, the same reader the extension uses) and tags the trade verified or not, never refusing it. Writes go through claim_order + settle_order like place-order, so the
 // ledger invariants (idempotency, row locks, average cost) are the same. Refused trades stay in the extension only.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { checkTrade, parseSync, serverMarket, toAtoms, toUnits, type ServerMarket, type SyncTrade } from '../_shared/verify.ts';
@@ -30,12 +31,15 @@ Deno.serve(async (req) => {
   if ('error' in t) return json(t, 400);
 
   const market = await serverMarket(t.chain, t.address, t.pool).catch(() => null);
-  const refused = checkTrade(t, market);
-  if (refused) return json({ error: refused, server_mcap_usd: market?.mcapUsd ?? null }, 422);
+  // a tag only (for a verified-only board later): late or mismatched trades are still recorded as filled
+  const unverified = checkTrade(t, market);
 
   try {
     const account = await practiceAccount(jwt!, user.id, t.chain);
-    return json({ trade: await record(user.id, account, t, market!) });
+    const trade = await record(user.id, account, t, market, unverified);
+    // e.g. a sell of a coin the site never saw bought: the extension shows it as not on the profile
+    if (trade.status !== 'filled') return json({ error: trade.status }, 409);
+    return json({ trade });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes('rate_limited')) return json({ error: 'rate_limited' }, 429);
@@ -57,7 +61,7 @@ async function practiceAccount(jwt: string, userId: string, chain: SyncTrade['ch
   return opened as Account;
 }
 
-async function record(userId: string, account: Account, t: SyncTrade, m: ServerMarket) {
+async function record(userId: string, account: Account, t: SyncTrade, m: ServerMarket | null, unverified: string | null) {
   const units = toUnits(t.native);
   // the extension's wallet can be topped up: cover a buy the server balance can't, as money put in
   if (t.side === 'buy' && BigInt(account.cash) < units) {
@@ -99,10 +103,16 @@ async function record(userId: string, account: Account, t: SyncTrade, m: ServerM
     p_priority_fee: '0',
     p_meta: {
       // what the trade paid per token, fees and impact included
-      price_usd: m.nativeUsd > 0 ? (t.native * m.nativeUsd) / t.qty : null,
-      context: { mcap_usd: t.mcapUsd, server_mcap_usd: m.mcapUsd, server_source: m.source, via: 'extension', filled_at: new Date(t.at).toISOString() },
+      price_usd: m && m.nativeUsd > 0 ? (t.native * m.nativeUsd) / t.qty : null,
+      context: {
+        mcap_usd: t.mcapUsd, via: 'extension', filled_at: new Date(t.at).toISOString(),
+        verified: !unverified, check: unverified, server_mcap_usd: m?.mcapUsd ?? null, server_source: m?.source ?? null,
+      },
     },
   });
   if (error) throw new Error(`settle: ${error.message}`);
+  // the trade's time is when it filled in the extension (late or re-sent trades keep their real time)
+  const at = new Date(Math.min(t.at, Date.now())).toISOString();
+  await admin.from('trades').update({ created_at: at, settled_at: at }).eq('id', (settled as Trade).id);
   return settled as Trade;
 }
