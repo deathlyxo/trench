@@ -4,6 +4,7 @@ import { EVM_CHAINS, type Chain, type PageToken } from '@trench/shared';
 import type { MarketContext } from '../../../supabase/functions/_shared/market.ts';
 import { CHAINS, normAddress } from './chains.ts';
 import { PUMP_PROGRAM, decodePumpCurve, fromBase64, pumpCurveAddress } from './pools.ts';
+import { pumpCurveQuote } from '../../../supabase/functions/_shared/solana.ts';
 import { nativeUsd as sharedNativeUsd, readPrice, type Reading } from '../../../supabase/functions/_shared/price.ts';
 
 export type Market = {
@@ -292,7 +293,9 @@ export async function marketFromPumpCurve(token: string, nUsd: number | null, no
     solanaRpc('getAccountInfo', [curve, { encoding: 'base64', commitment: 'processed' }]),
     solanaRpc('getAccountInfo', [token, { encoding: 'jsonParsed' }]).catch(() => null),
   ]);
-  const r = acct?.value?.owner === PUMP_PROGRAM ? decodePumpCurve(fromBase64(acct.value.data[0])) : null;
+  const bytes = acct?.value?.owner === PUMP_PROGRAM ? fromBase64(acct.value.data[0]) : null;
+  // a curve priced in another token (e.g. NVDAx) is valued by the shared reader; reading it as SOL would be wrong
+  const r = bytes && !pumpCurveQuote(bytes) ? decodePumpCurve(bytes) : null;
   if (!r) return null; // not a pump.fun coin, or it finished its curve (then DexScreener has the PumpSwap pool)
 
   const meta = Array.isArray(mint?.value?.data?.parsed?.info?.extensions)

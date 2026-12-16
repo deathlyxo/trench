@@ -81,6 +81,16 @@ export function fromBase64(b64: string): Uint8Array {
 
 export const u64 = (b: Uint8Array, o: number) => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o, true);
 
+/**
+ * The token a pump.fun curve is priced in: null for SOL (32 zero bytes at @83 on SOL curves), else its mint. Seen:
+ * a curve priced in NVDAx (tokenized Nvidia stock, 8 decimals); decodePumpCurve's SOL reading is wrong for those.
+ */
+export function pumpCurveQuote(data: Uint8Array): string | null {
+  if (data.length < 115) return null;
+  const q = data.subarray(83, 115);
+  return q.some((b) => b !== 0) ? base58(q) : null;
+}
+
 /** pump.fun bonding curve: reserves in SOL and tokens (pump tokens have 6 decimals), or null once it has graduated. */
 export function decodePumpCurve(data: Uint8Array): Reserves | null {
   if (data.length < 49 || data[48] !== 0) return null; // complete: liquidity moved to PumpSwap

@@ -10,7 +10,7 @@
 //   then GeckoTerminal: the pool with the most trading (its listed liquidity can be wildly wrong); a PumpSwap pool
 //        found there is read from the chain too. Asked about a coin at most every 15 s (~30 calls a minute allowed).
 // Plain fetch and JSON only: runs in the browser extension and in Deno Edge Functions.
-import { PUMP_PROGRAM, decodePumpCurve, decodePumpSwapPool, fromBase64, pumpCurveAddress, pumpSwapReserves, type Reserves } from './solana.ts';
+import { PUMP_PROGRAM, decodePumpCurve, decodePumpSwapPool, fromBase64, pumpCurveAddress, pumpCurveQuote, pumpSwapReserves, u64, type Reserves } from './solana.ts';
 
 export type PriceChain = 'solana' | 'bsc' | 'robinhood';
 
@@ -92,8 +92,38 @@ async function pumpCurve(address: string, nUsd: number): Promise<Reading | null>
   const curve = await pumpCurveAddress(address);
   const v = (await solanaRpc('getAccountInfo', [curve, { encoding: 'base64' }]))?.value;
   if (v?.owner !== PUMP_PROGRAM) return null;
-  const r = decodePumpCurve(fromBase64(v.data?.[0] ?? ''));
-  return r ? reading(r, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun', curve) : null;
+  const bytes = fromBase64(v.data?.[0] ?? '');
+  const r = decodePumpCurve(bytes);
+  if (!r) return null;
+  const quote = pumpCurveQuote(bytes);
+  if (!quote || quote === NETWORK.solana.wrapped) return reading(r, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun', curve);
+  // priced in another token (e.g. NVDAx): its amount with its own decimals, valued in SOL. Not 'pumpfun': the
+  // extension's live curve stream decodes curves as SOL, so these get a fresh reading every few seconds instead.
+  const [decimals, quoteUsd] = await Promise.all([mintDecimals(quote), tokenUsd(quote)]);
+  if (!(decimals >= 0) || !(quoteUsd > 0)) return null;
+  const quoteAmount = Number(u64(bytes, 16)) / 10 ** decimals;
+  return reading({ solReserve: (quoteAmount * quoteUsd) / nUsd, tokenReserve: r.tokenReserve }, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun-quote', curve);
+}
+
+const decimalsCache = new Map<string, number>();
+async function mintDecimals(mint: string): Promise<number> {
+  const hit = decimalsCache.get(mint);
+  if (hit != null) return hit;
+  const d = Number((await solanaRpc('getAccountInfo', [mint, { encoding: 'jsonParsed' }]))?.value?.data?.parsed?.info?.decimals);
+  if (d >= 0) decimalsCache.set(mint, d);
+  return d;
+}
+
+const usdCache = new Map<string, { at: number; usd: number }>();
+/** A Solana token's USD price from its deepest DexScreener pair (the quote token of a non-SOL curve). Cached 60 s. */
+async function tokenUsd(mint: string): Promise<number> {
+  const hit = usdCache.get(mint);
+  if (hit && Date.now() - hit.at < 60_000) return hit.usd;
+  const pairs = await getJson(`https://api.dexscreener.com/tokens/v1/solana/${mint}`).catch(() => []);
+  const best = (Array.isArray(pairs) ? pairs : []).filter((p: any) => p.baseToken?.address === mint).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+  const usd = n(best?.priceUsd);
+  if (usd > 0) usdCache.set(mint, { at: Date.now(), usd });
+  return usd || hit?.usd || 0;
 }
 
 /** A PumpSwap pool read from the chain, if it really holds this coin against SOL (and at least minSol of it). */

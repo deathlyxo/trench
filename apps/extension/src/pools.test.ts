@@ -104,3 +104,14 @@ describe('PumpSwap pool with SOL as its base', () => {
     expect(r.tokenReserve).toBeCloseTo(50_178_797.46, 1);
   });
 });
+
+describe('pump.fun curve quote token', () => {
+  it('is SOL when the quote bytes are zero, the mint otherwise', async () => {
+    const { pumpCurveQuote } = await import('../../../supabase/functions/_shared/solana.ts');
+    const sol = new Uint8Array(206);
+    expect(pumpCurveQuote(sol)).toBeNull();
+    const other = new Uint8Array(206);
+    other.set(fromBase58('Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh'), 83); // NVDAx
+    expect(pumpCurveQuote(other)).toBe('Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh');
+  });
+});
