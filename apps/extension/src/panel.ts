@@ -208,7 +208,7 @@ async function renderSafety(m: Market) {
     $('safety-note').textContent = '';
   }
   const stats = await tokenSafety(m.chain, m.address, [m.context.pair]);
-  if ($('safety').dataset.key !== key) return; // switched coins meanwhile
+  if ($('safety').dataset.key !== key || !state.market) return; // switched or closed the coin meanwhile
   $('safety-grid').replaceChildren(
     ...(stats.length
       ? stats.map((s) => {
@@ -256,6 +256,11 @@ function render() {
   const m = state.market;
   $('empty').hidden = Boolean(m);
   $('token').hidden = !m;
+  // Token info belongs to the coin on screen: hidden (and forgotten) while no coin is open
+  if (!m) {
+    $('safety').hidden = true;
+    delete $('safety').dataset.key;
+  }
   $('trade').hidden = !m;
   renderWalletPill();
   if (m) {
