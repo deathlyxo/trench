@@ -44,7 +44,7 @@ describe('readPrice', () => {
   });
 
   it('skips an emptied pool and takes GeckoTerminal\'s busiest pool, market cap from price x supply', async () => {
-    const empty = pair({ liquidity: undefined, priceNative: '1e-15', priceUsd: '2e-12', fdv: 0.002 }); // supply still 1B
+    const empty = pair({ liquidity: undefined, priceNative: '1e-15', priceUsd: '2e-12', fdv: 0.002, marketCap: 0.002 }); // supply still 1B
     serve([empty], [
       { relationships: { base_token: { data: { id: `robinhood_${COIN}` } }, dex: { data: { id: 'quiet-dex' } } },
         attributes: { address: '0xquiet', base_token_price_usd: '0.0001', base_token_price_native_currency: '0.00000005', reserve_in_usd: '50000', fdv_usd: '100000', volume_usd: { h24: '10' } } },

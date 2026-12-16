@@ -351,7 +351,7 @@ export function withReading(m: Market | null, r: Reading | null): Market | null 
     priceUsd: r.priceUsd,
     nativeUsd: r.nativeUsd,
     estimated: r.estimated,
-    source: r.source === 'pump-curve' || r.source === 'pumpswap' ? 'chain' : r.source,
+    source: r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool' ? 'chain' : r.source,
     context: {
       ...base.context,
       mcap_usd: r.mcapUsd,
