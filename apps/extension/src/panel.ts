@@ -798,8 +798,8 @@ async function renderHq() {
   if (!s) return;
   const handle = await api.myHandle().catch(() => null);
   $('hq-who').textContent = handle ? `@${handle}` : (s.user.email ?? '');
-  const link = $<HTMLAnchorElement>('hq-profile');
-  link.href = handle ? `${api.SITE_URL}/u/?h=${encodeURIComponent(handle)}` : `${api.SITE_URL}/account`;
+  const link = $('hq-profile');
+  link.dataset.url = handle ? `${api.SITE_URL}/u/?h=${encodeURIComponent(handle)}` : `${api.SITE_URL}/account/`;
   link.textContent = handle ? 'View profile' : 'Pick a handle on the site';
 }
 
@@ -810,8 +810,14 @@ function wireHq() {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('sb-')) && !$('sheet').hidden) void renderHq();
   });
+  // a link in the side panel doesn't reliably open a tab: open it explicitly, like Connect
+  $('hq-profile').onclick = () => {
+    const url = $('hq-profile').dataset.url;
+    if (url) void chrome.tabs.create({ url });
+  };
   $('hq-signout').onclick = async () => {
     await api.signOut();
+    toast('Signed out of the extension. Trades stay in this panel only until you connect again.');
     void renderHq();
   };
 }

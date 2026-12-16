@@ -36,7 +36,15 @@ export async function redeemLink(tokenHash: string) {
   if (error) throw error;
 }
 
-export const signOut = () => supabase!.auth.signOut();
+/**
+ * Signs this extension out only (the site stays signed in), and always forgets the session here: supabase-js keeps it
+ * when the server call fails, which left the panel signed in.
+ */
+export async function signOut() {
+  await supabase!.auth.signOut({ scope: 'local' }).catch(() => {});
+  const keys = Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('sb-'));
+  if (keys.length) await chrome.storage.local.remove(keys);
+}
 
 /** Wallet reset: deletes the signed-in user's practice accounts on the site too (trades, positions, profile stats). */
 export async function resetProfile() {
