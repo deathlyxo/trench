@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { exitValueLamports } from '../../../../../supabase/functions/_shared/fill.ts';
 import { fetchMarket, type Market } from '../../../../../supabase/functions/_shared/market.ts';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
+import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import NotConnected from '../../../components/NotConnected';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
@@ -147,7 +148,12 @@ function Account({ chain }: { chain: Chain }) {
                   const cost = Number(p.cost_lamports);
                   return (
                     <tr key={p.tokens.address}>
-                      <td><a href={`https://dexscreener.com/${chain}/${p.tokens.address}`} target="_blank" rel="noopener noreferrer">{p.tokens.symbol ?? p.tokens.address.slice(0, 6)}</a></td>
+                      <td>
+                        <span className="pf-coin-cell">
+                          <CoinPic chain={chain} address={p.tokens.address} symbol={p.tokens.symbol ?? '?'} />
+                          <a href={`https://dexscreener.com/${chain}/${p.tokens.address}`} target="_blank" rel="noopener noreferrer">{p.tokens.symbol ?? p.tokens.address.slice(0, 6)}</a>
+                        </span>
+                      </td>
                       <td className="r num">{qty(Number(p.qty_atoms) / 10 ** (p.tokens.decimals ?? 6))}</td>
                       <td className="r num"><Money v={cost} /></td>
                       <td className="r num">{v === null ? waiting : <Money v={v} />}</td>

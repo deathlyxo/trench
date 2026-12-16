@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useState } from '
 import { exitValueLamports } from '../../../../../supabase/functions/_shared/fill.ts';
 import { fetchMarket, type Market } from '../../../../../supabase/functions/_shared/market.ts';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
-import CoinIcon from '../../../components/CoinIcon';
+import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
@@ -354,7 +354,7 @@ function TopTrades({ best, worst }: { best: Close[]; worst: Close[] }) {
             return (
               <li key={r.address}>
                 <span className="pf-place num">{i + 1}</span>
-                <CoinIcon coin={{ icon: null, symbol: r.symbol ?? '?' }} size={34} />
+                <CoinPic chain={coin.chain} address={r.address} symbol={r.symbol ?? '?'} size={34} />
                 <span className="pf-coin">
                   <a href={coin.url(r.address)} target="_blank" rel="noopener noreferrer">{name(r)}</a>
                   <span className="muted">Sold {new Date(r.sold_at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</span>
@@ -386,7 +386,7 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
             const v = Number(c.realised_lamports);
             return (
               <li key={c.address}>
-                <CoinIcon coin={{ icon: null, symbol: c.symbol ?? '?' }} size={30} />
+                <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} />
                 <span className="pf-coin">
                   <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
                   <span className="muted">{c.trades} trades · <Money v={Number(c.volume_lamports)} /> volume</span>
@@ -428,7 +428,7 @@ function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Recor
                     <tr key={h.address}>
                       <td>
                         <span className="pf-coin-cell">
-                          <CoinIcon coin={{ icon: null, symbol: h.symbol ?? '?' }} size={30} />
+                          <CoinPic chain={coin.chain} address={h.address} symbol={h.symbol ?? '?'} />
                           <span>
                             <a href={coin.url(h.address)} target="_blank" rel="noopener noreferrer">{name(h)}</a>
                             <span className="muted">{qty(Number(h.qty_atoms) / 10 ** (h.decimals ?? 6))} held · {age((Date.now() - new Date(h.opened_at).getTime()) / 1000)}</span>

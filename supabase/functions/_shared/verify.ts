@@ -24,6 +24,8 @@ export type SyncTrade = {
   pool?: string;
   symbol: string;
   name: string;
+  /** the coin's picture as the extension shows it (https only); kept on the token for the site */
+  image?: string;
 };
 
 const ADDRESS: Record<SyncChain, RegExp> = {
@@ -56,6 +58,7 @@ export function parseSync(body: unknown): SyncTrade | { error: string } {
     pool: b.pool ?? undefined,
     symbol: String(b.symbol ?? '').slice(0, 32), // shown on profiles as plain text
     name: String(b.name ?? '').slice(0, 64),
+    image: typeof b.image === 'string' && /^https:\/\/[^\s"'<>]+$/.test(b.image) && b.image.length <= 500 ? b.image : undefined,
   };
 }
 

@@ -2,6 +2,7 @@
 // second email), and sends each fill to record-trade so it shows on the user's profile. Trades are filled locally
 // either way; the server checks each one before recording it.
 import { createClient, type Session } from '@supabase/supabase-js';
+import * as images from './images.ts';
 import type { Trade } from './ledger.ts';
 
 declare const __SUPABASE_URL__: string;
@@ -65,6 +66,8 @@ export function syncBody(t: Trade) {
     at: t.ts,
     // a PumpSwap pool the server can read on chain (DexScreener often doesn't list migrated pools)
     pool: t.dex === 'pumpswap' ? t.pair : undefined,
+    // the picture the panel shows (found by the shared lookup), so the site shows the same one
+    image: images.known.get(`${t.chain}:${t.address}`) || t.image || undefined,
     symbol: t.symbol,
     name: t.name,
   };

@@ -1,6 +1,6 @@
 'use client';
 import { age, date, pct, tone, usd } from '../lib/format';
-import CoinIcon from './CoinIcon';
+import CoinPic from './CoinPic';
 import { Money, useMoney } from './Money';
 
 /** One coin from the first buy while flat until fully sold (or still open), like the extension's Activity. */
@@ -32,7 +32,7 @@ export default function RoundsTable({ rounds }: { rounds: Round[] }) {
               <tr key={`${r.address}-${r.opened_at}`} title={`${r.buys} buy${r.buys === 1 ? '' : 's'}, ${r.sells} sell${r.sells === 1 ? '' : 's'}`}>
                 <td>
                   <span className="pf-coin-cell">
-                    <CoinIcon coin={{ icon: null, symbol: r.symbol ?? '?' }} size={30} />
+                    <CoinPic chain={chain} address={r.address} symbol={r.symbol ?? '?'} />
                     <span>
                       <a href={`https://dexscreener.com/${chain}/${r.address}`} target="_blank" rel="noopener noreferrer">{r.symbol ?? r.address.slice(0, 6)}</a>
                       <span className="muted">in <Money v={spent} /></span>

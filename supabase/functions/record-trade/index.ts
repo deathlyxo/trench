@@ -93,6 +93,7 @@ async function record(userId: string, account: Account, t: SyncTrade, m: ServerM
   if (trade.status !== 'pending') return trade; // a retry of a trade already recorded
 
   await admin.from('tokens').update({ symbol: t.symbol || null, name: t.name || null, decimals }).eq('id', trade.token_id).is('decimals', null);
+  if (t.image) await admin.from('tokens').update({ image_url: t.image }).eq('id', trade.token_id).is('image_url', null);
 
   const { data: settled, error } = await admin.rpc('settle_order', {
     p_trade: trade.id,
