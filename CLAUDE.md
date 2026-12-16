@@ -3,6 +3,7 @@
 Memecoin paper-trading academy. A browser extension paper-trades on real terminals (GMGN, Pump.fun, DexScreener, later Axiom). The website (HQ) holds profiles, leaderboards, social features, the academy and the coach.
 
 - **Current plan:** `docs/08-lean-plan.md`. Decisions that still apply: `docs/00-decisions.md`. Don't re-decide what those docs settle; change the doc in a PR if a decision changes.
+- **Extension and site integration (`abdo` branch):** read `docs/09-abdo-progress.md` first. It says what is built, how it fits together, how to run and deploy it on this machine, and what is still open. Keep it current in the same commit as each change.
 - **Budget rule:** free tiers first (Supabase, Cloudflare Pages, DexScreener, Jupiter free key, Helius free). No new paid service without the owner's OK.
 
 ## Multi-device, multi-chat workflow (read before every session)
@@ -75,7 +76,7 @@ Lockfile conflicts (`package-lock.json`): don't hand-merge. Take `main`'s versio
 - HQ site: `npm run dev -w @trench/web` (http://localhost:3000), `npm run build -w @trench/web` (static files in `apps/web/out`, for Cloudflare Pages).
 - Extension: `npm run build -w @trench/extension`, then load `apps/extension/dist` unpacked. See `apps/extension/README.md`.
 - Supabase CLI (needed for deploys and `supabase migration new`): `npx supabase <command>`, nothing to install globally.
-  - Live project ref `hmuximqfdpgpundwgcua` (`npx supabase login` once per device, then `npx supabase link --project-ref hmuximqfdpgpundwgcua`).
+  - Live project ref `kilvqbouzmcxmzvycmrp` (owner's account; `abdo` uses it since 15 Dec 2026). JJ's earlier project was `hmuximqfdpgpundwgcua`. `npx supabase login` once per device, then `npx supabase link --project-ref kilvqbouzmcxmzvycmrp`. On Windows PowerShell use `npx.cmd`.
   - Deploy: `npx supabase db push --remote` (migrations), `npx supabase functions deploy place-order --remote --use-api`, `npx supabase config push` (auth settings in `supabase/config.jsonc`; run `npx supabase config diff` first so you only change what you mean to).
 
 ## Code rules that protect the ledger
