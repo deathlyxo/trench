@@ -50,3 +50,13 @@ describe('live ticks from the site chart', () => {
     expect(tickFromClose(70_000_000, `sol/${api.address}/USD/MCAP`, api)).toBeNull(); // 100x
   });
 });
+
+describe('order labels on the chart', () => {
+  it('says the order type, then the amount', async () => {
+    const { orderLabel } = await import('./lines-protocol.ts');
+    expect(orderLabel({ kind: 'limit', side: 'buy', amount: 0.5 }, 'SOL')).toBe('Limit 0.5 SOL');
+    expect(orderLabel({ kind: 'limit', side: 'sell', pct: 50 }, 'SOL')).toBe('Limit 50%');
+    expect(orderLabel({ kind: 'tp', side: 'sell', pct: 100 }, 'BNB')).toBe('TP 100%');
+    expect(orderLabel({ kind: 'sl', side: 'sell', pct: 25 }, 'ETH')).toBe('SL 25%');
+  });
+});

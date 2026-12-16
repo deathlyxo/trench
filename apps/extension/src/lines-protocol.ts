@@ -12,7 +12,19 @@ export type LinesMessage = {
   mcapUsd: number;
   /** USD price of the chain's coin: charts can be drawn in SOL / BNB / ETH instead of USD */
   nativeUsd: number;
+  /** open orders on this coin: a line each at its market cap (USD), e.g. "Limit 0.5 SOL", "TP 50%" */
+  orders: ChartOrder[];
 };
+
+export type ChartOrder = { id: string; side: 'buy' | 'sell'; mcap: number; label: string };
+
+const ORDER_LABEL = { limit: 'Limit', tp: 'TP', sl: 'SL' } as const;
+
+/** "Limit 0.5 SOL" for a buy (coin to spend), "Limit 50%" / "TP 100%" for a sell (share of the position). */
+export function orderLabel(o: { kind: 'limit' | 'tp' | 'sl'; side: 'buy' | 'sell'; amount?: number; pct?: number }, coin: string): string {
+  const size = o.side === 'buy' ? `${Number((o.amount ?? 0).toPrecision(4))} ${coin}` : `${Number((o.pct ?? 0).toPrecision(3))}%`;
+  return `${ORDER_LABEL[o.kind]} ${size}`;
+}
 
 /**
  * How a chart draws market cap: chart value = market cap (USD) x the returned factor. Charts plot market cap or

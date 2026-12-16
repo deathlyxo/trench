@@ -4,7 +4,8 @@
 import { parsePageUrl } from '@trench/shared';
 import { avgPrices, migrate, type WalletState } from './ledger.ts';
 import { fetchMarket, resolvePage, type Market } from './market.ts';
-import { CHART_TICK_MESSAGE, LINES_MESSAGE, LIVE_TICK, OPEN_PANEL, tickFromClose, type ChartTickMessage, type LinesMessage, type LiveTick } from './lines-protocol.ts';
+import { CHAINS } from './chains.ts';
+import { CHART_TICK_MESSAGE, LINES_MESSAGE, LIVE_TICK, OPEN_PANEL, orderLabel, tickFromClose, type ChartTickMessage, type LinesMessage, type LiveTick } from './lines-protocol.ts';
 
 const KEY = 'trench.paper';
 let url = '';
@@ -18,10 +19,15 @@ async function loadWallet() {
 }
 
 function post() {
-  let msg: LinesMessage = { source: LINES_MESSAGE, buyMcap: null, sellMcap: null, priceUsd: 0, mcapUsd: 0, nativeUsd: 0 };
+  let msg: LinesMessage = { source: LINES_MESSAGE, buyMcap: null, sellMcap: null, priceUsd: 0, mcapUsd: 0, nativeUsd: 0, orders: [] };
   if (wallet?.settings.chartLines !== false && target && market) {
-    const a = avgPrices(wallet!, target.chain, target.address);
-    msg = { ...msg, buyMcap: a.buyMcap, sellMcap: a.sellMcap, priceUsd: market.priceUsd, mcapUsd: market.context.mcap_usd ?? 0, nativeUsd: market.nativeUsd };
+    const t = target;
+    const a = avgPrices(wallet!, t.chain, t.address);
+    // open limit / take-profit / stop-loss orders on this coin: a line each at its market cap
+    const orders = wallet!.orders
+      .filter((o) => o.status === 'open' && o.chain === t.chain && o.address === t.address && o.targetMcap > 0)
+      .map((o) => ({ id: o.id, side: o.side, mcap: o.targetMcap, label: orderLabel(o, CHAINS[t.chain].native) }));
+    msg = { ...msg, buyMcap: a.buyMcap, sellMcap: a.sellMcap, priceUsd: market.priceUsd, mcapUsd: market.context.mcap_usd ?? 0, nativeUsd: market.nativeUsd, orders };
   }
   window.postMessage(msg, location.origin);
 }
