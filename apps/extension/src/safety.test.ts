@@ -22,8 +22,9 @@ describe('tokenSafety', () => {
         markets: [{ pubkey: POOL, lp: { lpLockedPct: 100 } }], knownAccounts: {},
         topHolders: [
           { owner: POOL, address: 'v', pct: 87.3, insider: false }, // the pool: not a holder
-          { owner: 'a', address: 'a1', pct: 4.6, insider: true },
-          { owner: 'b', address: 'b1', pct: 2.65, insider: false },
+          { owner: 'AkCr1AoAvEK7jBZyW6TsMaXtxGLQGZsjnzdjpQUmGH3h', address: 'a1', pct: 4.6, insider: true },
+          { owner: 'FhkqwQBf1vagrUZBb2mJMnTroJ449ekn7trNmFdhrEvS', address: 'b1', pct: 2.65, insider: false },
+          { owner: '7Qa4rFnNooKdbVz2zE6aXZJjvZKbm8b5rNUg3NHySqyt', address: 'x', pct: 0, insider: false },
         ],
       },
       'api.dexscreener.com': { orders: [{ status: 'approved' }] },

@@ -1035,6 +1035,8 @@ async function init() {
   setInterval(() => visible() && void wallet.markPositions().catch(console.error), 15000);
   // refresh pool addresses / supply and pick up new or closed positions
   setInterval(() => visible() && void syncStreams(), 20000);
+  // Token info follows the coin: holders, top 10 and the rest move as people trade
+  setInterval(() => visible() && state.market && void renderSafety(state.market), 30_000);
   setInterval(() => visible() && void refreshNative(), 60000);
 }
 

@@ -7,6 +7,7 @@
 // Snipers, bundlers, phishing and fresh-wallet shares are the terminals' own wallet analytics: no free source has them.
 // Pools, AMMs and lockers are left out of "Top 10", like the terminals do: they aren't holders who can dump.
 import type { Chain } from '@trench/shared';
+import { fromBase58, isOnCurve } from '../../../supabase/functions/_shared/solana.ts';
 
 export type Health = 'good' | 'bad' | 'neutral';
 export type Stat = { label: string; value: string; health: Health; title?: string };
@@ -34,7 +35,16 @@ async function solana(address: string): Promise<Stat[]> {
   for (const [k, v] of Object.entries((rc.knownAccounts ?? {}) as Record<string, { type?: string }>)) {
     if (v?.type === 'AMM' || v?.type === 'LOCKER') pools.add(k);
   }
-  const people = (rc.topHolders ?? []).filter((h: any) => !pools.has(h.owner) && !pools.has(h.address));
+  // a wallet is an ordinary key; pools, launch curves and lockers are program-owned addresses (off the ed25519 curve),
+  // so they are left out even when RugCheck doesn't name them (seen: Top 10 at 85% instead of ~5%)
+  const wallet = (owner: unknown) => {
+    try {
+      return typeof owner === 'string' && isOnCurve(fromBase58(owner));
+    } catch {
+      return false;
+    }
+  };
+  const people = (rc.topHolders ?? []).filter((h: any) => !pools.has(h.owner) && !pools.has(h.address) && wallet(h.owner));
   const top10 = people.slice(0, 10).reduce((s: number, h: any) => s + n(h.pct), 0);
   const insiders = people.filter((h: any) => h.insider).reduce((s: number, h: any) => s + n(h.pct), 0);
   const supply = n(rc.token?.supply);
@@ -88,11 +98,11 @@ async function dexPaid(chain: Chain, address: string): Promise<Stat> {
 
 const cache = new Map<string, { at: number; stats: Promise<Stat[]> }>();
 
-/** Stats for a coin, cached for a minute (holder numbers move slowly; these APIs are rate-limited). */
+/** Stats for a coin, cached 30 s (the panel refreshes them every 30 s; these APIs are rate-limited). */
 export function tokenSafety(chain: Chain, address: string, poolAddresses: string[] = []): Promise<Stat[]> {
   const key = `${chain}:${address}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 60_000) return hit.stats;
+  if (hit && Date.now() - hit.at < 30_000) return hit.stats;
   const pools = new Set(poolAddresses.map((a) => a.toLowerCase()));
   const stats = Promise.all([
     (chain === 'solana' ? solana(address) : evm(chain, address, pools)).catch(() => [] as Stat[]),
