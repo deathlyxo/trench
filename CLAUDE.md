@@ -51,7 +51,7 @@ Only on your own feature branch, and only with `git push --force-with-lease`. Ne
 | `apps/web/` | `web` | HQ website (Next.js static export → Cloudflare Pages) |
 | `apps/extension/` | `ext` | Chrome MV3 side-panel extension |
 | `supabase/migrations/` | `db` | **Always create with `supabase migration new <name>`** (timestamped names, so two branches never collide). **Never edit a migration that is already on `main`**; add a new one. |
-| `supabase/functions/` | `db` | Edge Functions (Deno): `place-order` (thin handler). Testable logic lives in `supabase/functions/_shared/` (fill maths, market parsing, order validation). |
+| `supabase/functions/` | `db` | Edge Functions (Deno): `place-order`, `record-trade` (records extension fills), `link-extension` (one-time sign-in pass for the extension). Testable logic lives in `supabase/functions/_shared/` (fill maths, the shared price reader `price.ts`, Solana decoders, order and sync validation). |
 | `supabase/tests/` | `db` | Migration + ledger tests on PGlite (real Postgres in Node, no Docker) |
 | `packages/shared/` | shared | Code used by both the extension and the site (page URL parsers, shared types). Change in small, separate PRs, because both depend on it. |
 | `content/academy/` | `academy` | MDX lessons + missions |
@@ -80,7 +80,8 @@ Lockfile conflicts (`package-lock.json`): don't hand-merge. Take `main`'s versio
 
 ## Code rules that protect the ledger
 
-- Prices come from the server only. Never accept a price from the extension or the page.
+- Prices: the extension fills paper trades locally and `record-trade` records them **exactly as filled** (its market cap, amounts and fill time), so the profile always matches the panel (owner decision, 16 Dec 2026, [docs/00 #11](docs/00-decisions.md)). The server takes its own reading with the same shared reader and only tags each trade `verified` or not; it never refuses one. Never accept a price from the page itself. Server-filled orders (`place-order`) still price on the server.
+- One price reader for everything: `supabase/functions/_shared/price.ts` (chain first: pump.fun curve, PumpSwap, BSC/RH v2/v3 pools; then DexScreener checked against its reserves; then GeckoTerminal's busiest pool). The extension and the Edge Functions both use it; don't add a second one.
 - All writes to accounts, trades, positions and progress go through Edge Functions or Postgres functions. RLS denies client writes.
 - Keep the ledger invariants in `docs/03-architecture.md` ("Integrity invariants") covered by tests.
 
