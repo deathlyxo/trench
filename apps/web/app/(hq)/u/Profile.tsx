@@ -11,6 +11,7 @@ import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
 import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
+import { useLiveTrades } from '../../../lib/useLiveTrades';
 import { DEMO, DEMO_STYLE } from './demo';
 
 type Trade = {
@@ -67,7 +68,11 @@ export default function Profile() {
       setStyle(DEMO_STYLE);
       return;
     }
-    if (!supabase || !handle) return;
+    void load();
+  }, [handle, demo, chain]); // eslint-disable-line react-hooks/exhaustive-deps -- load reads the same three
+
+  function load() {
+    if (!supabase || !handle || demo) return;
     void Promise.all([
       supabase.rpc('public_profile', { p_handle: handle, p_chain: chain }),
       supabase.rpc('profile_style', { p_handle: handle, p_chain: chain }),
@@ -76,7 +81,9 @@ export default function Profile() {
       setP(prof.data as ProfileData | null);
       setStyle((st.data as Style | null) ?? null); // the profile still works without it
     });
-  }, [handle, demo, chain]);
+  }
+  // new fills show without a refresh: instantly on your own profile, every 15 s on others'
+  useLiveTrades(load, !demo && Boolean(handle));
 
   if (!demo && !supabase) return <NotConnected />;
   if (!demo && !handle) return <p className="notice">No trader picked. Find one on the leaderboard.</p>;

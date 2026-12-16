@@ -6,6 +6,7 @@ import { Money, MoneyProvider } from '../../../components/Money';
 import NotConnected from '../../../components/NotConnected';
 import { pct, tone } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
+import { useLiveTrades } from '../../../lib/useLiveTrades';
 
 type Row = { rank: number; handle: string; return_pct: number; pnl_lamports: number; trades: number; wins: number; closed: number };
 
@@ -28,16 +29,22 @@ function Board() {
   useEffect(() => {
     if (!supabase) return;
     setRows(null);
-    supabase.rpc('leaderboard', { p_limit: 100, p_chain: chain }).then(({ data, error }) => {
-      if (error) setError(error.message);
-      else setRows(data as Row[]);
-    });
+    loadBoard();
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
       const { data: p } = await supabase!.from('profiles').select('handle').eq('user_id', data.user.id).maybeSingle();
       setMe(p?.handle ?? null);
     });
-  }, [chain]);
+  }, [chain]); // eslint-disable-line react-hooks/exhaustive-deps -- loadBoard reads chain
+
+  function loadBoard() {
+    supabase?.rpc('leaderboard', { p_limit: 100, p_chain: chain }).then(({ data, error }) => {
+      if (error) setError(error.message);
+      else setRows(data as Row[]);
+    });
+  }
+  // the board moves as people trade: your own fills instantly, everyone's every 15 s
+  useLiveTrades(loadBoard);
 
   if (!supabase) return <NotConnected />;
   if (error) return <p className="notice">Couldn't load the leaderboard: {error}</p>;

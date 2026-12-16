@@ -10,6 +10,7 @@ import NotConnected from '../../../components/NotConnected';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import { TICKER, pct, qty, tone, type Chain } from '../../../lib/format';
 import { supabase } from '../../../lib/supabase';
+import { useLiveTrades } from '../../../lib/useLiveTrades';
 
 type Token = { address: string; symbol: string | null; decimals: number | null; safety: { sell_blocked?: boolean } | null };
 type Position = { qty_atoms: string; cost_lamports: string; realised_lamports: string; tokens: Token };
@@ -78,6 +79,9 @@ function Account({ chain }: { chain: Chain }) {
     const id = setInterval(() => !document.hidden && tick(), 15_000);
     return () => clearInterval(id);
   }, [data, chain]);
+
+  // new fills show without a refresh (your own trades arrive through Realtime)
+  useLiveTrades(() => void load());
 
   async function openAccount() {
     const { error } = await supabase!.rpc('open_practice_account', { p_chain: chain });
