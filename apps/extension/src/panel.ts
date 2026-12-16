@@ -11,6 +11,7 @@ import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive,
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
 import * as api from './api.ts';
+import { tokenSafety } from './safety.ts';
 import * as wallet from './wallet.ts';
 import * as images from './images.ts';
 import { viaGateway } from './images.ts';
@@ -186,6 +187,30 @@ function showEmpty(text: string) {
   render();
 }
 
+/** Token info card: holder and safety stats for the coin on screen (loaded once per coin, cached a minute). */
+async function renderSafety(m: Market) {
+  const key = `${m.chain}:${m.address}`;
+  const card = $('safety');
+  card.hidden = false;
+  if (card.dataset.key !== key) {
+    card.dataset.key = key;
+    $('safety-grid').replaceChildren(el('span', 'muted small', 'Loading…'));
+    $('safety-note').textContent = '';
+  }
+  const stats = await tokenSafety(m.chain, m.address, [m.context.pair]);
+  if ($('safety').dataset.key !== key) return; // switched coins meanwhile
+  $('safety-grid').replaceChildren(
+    ...(stats.length
+      ? stats.map((s) => {
+          const d = el('div', s.health, '', [el('span', '', s.label), el('b', '', s.value)]);
+          if (s.title) d.title = s.title;
+          return d;
+        })
+      : [el('span', 'muted small', 'No holder data for this coin yet.')]),
+  );
+  $('safety-note').textContent = m.chain === 'solana' ? 'Holders and safety: RugCheck · Dex Paid: DexScreener' : 'Holders and safety: GoPlus · Dex Paid: DexScreener';
+}
+
 function setMarket(m: Market, isNew = false) {
   const prev = state.market;
   state.market = m;
@@ -197,6 +222,7 @@ function setMarket(m: Market, isNew = false) {
     $<HTMLInputElement>('amount').value = '';
     $<HTMLInputElement>('trigger-mcap').value = '';
     renderTradeControls();
+    void renderSafety(m);
   }
   render();
 }
@@ -558,6 +584,24 @@ const livePool: LivePool = (p) => {
   return m ? { pool: m.pool, nativeUsd: m.nativeUsd } : undefined;
 };
 
+/** Win rate opens your closed positions on the HQ site: your profile's trade history on this chain (Portfolio if you
+ * haven't picked a handle, or aren't connected). */
+function winRateCell(d: HTMLElement) {
+  if (!api.configured) return d;
+  d.classList.add('link');
+  d.title += ' · click to see your closed positions on the site';
+  d.onclick = async () => {
+    const c = activeChain();
+    const chainQ = c === 'solana' ? '' : `c=${c}`;
+    const handle = (await api.session()) ? await api.myHandle().catch(() => null) : null;
+    const url = handle
+      ? `${api.SITE_URL}/u/?h=${encodeURIComponent(handle)}${chainQ ? '&' + chainQ : ''}`
+      : `${api.SITE_URL}/portfolio/${chainQ ? '?' + chainQ : ''}`;
+    void chrome.tabs.create({ url });
+  };
+  return d;
+}
+
 function renderSummary() {
   const cell = (label: string, value: string, v: number | null, cls = '', title = '') => {
     const b = el('b', '', value);
@@ -577,13 +621,13 @@ function renderSummary() {
   $('summary').replaceChildren(
     cell(`${CHAINS[c].short} portfolio`, total, null, 'total'),
     cell('P&L', pnl, s.pnlUsd),
-    cell(
+    winRateCell(cell(
       'Win rate',
       s.winRate == null ? '–' : `${Math.round(s.winRate * 100)}%`,
       null,
       '',
       `${s.wins} wins · ${s.losses} losses · ${s.breakeven} breakeven (within ±${BREAKEVEN * 100}%)`,
-    ),
+    )),
   );
   renderAllChains();
 }

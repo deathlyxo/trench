@@ -146,6 +146,16 @@ select, .field.row input {
 
 /* ── portfolio list ── */
 .list-card { padding: 0; overflow: hidden; }
+/* token info: green healthy, red not, plain for counts */
+.safety { padding: var(--t-space-3); }
+.safety-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--t-space-2) var(--t-space-1); margin-top: var(--t-space-2); }
+.safety-grid div { display: grid; gap: 1px; min-width: 0; }
+.safety-grid span { font-size: var(--t-fs-xs); color: var(--t-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.safety-grid b { font-weight: var(--t-fw-bold); }
+.safety-grid .good b { color: var(--t-up); }
+.safety-grid .bad b { color: var(--t-down); }
+.summary .link { cursor: pointer; }
+.summary .link:hover b { text-decoration: underline dotted; text-underline-offset: 3px; }
 .summary { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: var(--t-space-1); padding: var(--t-space-3); }
 .summary div { display: grid; gap: 1px; }
 .summary span { font-size: var(--t-fs-xs); color: var(--t-text-muted); }
