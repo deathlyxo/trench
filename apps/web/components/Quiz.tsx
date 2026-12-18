@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { PASS, isCertified, lessonsIn, rank, worldOf } from '../lib/camp';
 import { finishLesson, readStreak } from '../lib/streak';
+import { syncProgress } from '../lib/progress';
 import Celebrate from './Celebrate';
 
 export type Question = { q: string; options: string[]; answer: number; why: string };
@@ -31,6 +32,7 @@ export default function Quiz({ slug, questions, next }: { slug: string; question
     setStep(n);
     if (n === total) {
       const passed = right / total >= PASS;
+      if (passed) void syncProgress([slug]);
       setResult({ passed, done: passed ? finishLesson(slug).done : readStreak().done });
     }
   };

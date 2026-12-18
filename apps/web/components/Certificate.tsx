@@ -5,6 +5,7 @@ import lessons from '../../../content/academy/lessons.json';
 import { WORLDS, isCertified } from '../lib/camp';
 import { readStreak } from '../lib/streak';
 import { useMe } from '../lib/useMe';
+import { certifiedAt, syncProgress } from '../lib/progress';
 
 const KEY = 'trench.cert'; // date first earned, kept so the certificate doesn't change each visit
 
@@ -13,13 +14,24 @@ export default function Certificate() {
   const [done, setDone] = useState<string[] | null>(null);
   const [earned, setEarned] = useState('');
   useEffect(() => {
-    const d = readStreak().done;
-    setDone(d);
-    if (!isCertified(d)) return;
-    const at = localStorage.getItem(KEY) ?? new Date().toISOString();
-    localStorage.setItem(KEY, at);
-    setEarned(new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
+    const show = (at: string) => setEarned(new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
+    const load = () => {
+      const d = readStreak().done;
+      setDone(d);
+      if (!isCertified(d)) return;
+      const at = localStorage.getItem(KEY) ?? new Date().toISOString();
+      localStorage.setItem(KEY, at);
+      show(at);
+    };
+    load();
+    // signed in: progress from your other devices counts, and the date comes from your account
+    void syncProgress().then(load);
+    window.addEventListener('trench-streak', load);
+    return () => window.removeEventListener('trench-streak', load);
   }, []);
+  useEffect(() => {
+    if (me?.handle) void certifiedAt(me.handle).then((d) => d && (localStorage.setItem(KEY, d.toISOString()), setEarned(d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))));
+  }, [me?.handle]);
 
   if (done === null) return null;
   const cleared = lessons.filter((l) => done.includes(l.slug)).length;

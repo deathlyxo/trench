@@ -12,9 +12,9 @@ import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { niceScale, smoothPath } from '../../../lib/chart';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
-import { useMe } from '../../../lib/useMe';
 import { readStreak } from '../../../lib/streak';
 import { isCertified } from '../../../lib/camp';
+import { certifiedAt } from '../../../lib/progress';
 import { DEMO, DEMO_STYLE } from './demo';
 
 type Trade = {
@@ -138,10 +138,12 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
   const s = p.stats;
   const realised = Number(p.realised_lamports);
   const coin = useCoin();
-  const me = useMe();
-  // shortcut: Boot Camp progress lives in this browser, so only you see your own border; move to a progress table to show it to everyone.
+  // Certified Degen ring: from the account for real profiles; the sample profile borrows this browser's progress
   const [cert, setCert] = useState(false);
-  useEffect(() => setCert(isCertified(readStreak().done) && (me?.handle === p.handle || location.search.includes('demo'))), [me, p.handle]);
+  useEffect(() => {
+    if (location.search.includes('demo')) setCert(isCertified(readStreak().done));
+    else void certifiedAt(p.handle).then((d) => setCert(Boolean(d)));
+  }, [p.handle]);
   const values = useHoldingValues(p.holdings, coin.chain);
   const settled = p.holdings.every((h) => values[h.address] !== undefined);
   const unrealised = p.holdings.reduce((t, h) => (values[h.address] == null ? t : t + values[h.address]! - Number(h.cost_lamports)), 0);

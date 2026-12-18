@@ -1,5 +1,5 @@
 // Lesson streak, Duolingo style: finish a lesson on consecutive days to grow it.
-// shortcut: kept in this browser's localStorage, so it doesn't follow you across devices; move to a server progress table with missions.
+// The streak lives in this browser. Passed lessons are also saved to your account when you're signed in (lib/progress.ts).
 
 type Streak = { last: string; count: number; done: string[] };
 const KEY = 'trench.streak';
@@ -23,4 +23,13 @@ export function finishLesson(slug: string): Streak {
   localStorage.setItem(KEY, JSON.stringify(next));
   window.dispatchEvent(new Event('trench-streak'));
   return next;
+}
+
+/** Adds lessons passed elsewhere (from your account) to this browser's list. */
+export function mergeDone(slugs: string[]) {
+  const s = readStreak();
+  const done = [...new Set([...s.done, ...slugs])];
+  if (done.length === s.done.length) return;
+  localStorage.setItem(KEY, JSON.stringify({ ...s, done }));
+  window.dispatchEvent(new Event('trench-streak'));
 }

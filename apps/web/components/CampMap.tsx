@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import lessons from '../../../content/academy/lessons.json';
 import { WORLDS, isCertified, lessonsIn, rank } from '../lib/camp';
 import { readStreak } from '../lib/streak';
+import { syncProgress } from '../lib/progress';
 import Icon from './Icon';
 
 /** Boot Camp as a game map: four worlds joined by a trail, each with four lesson stops. */
@@ -13,6 +14,7 @@ export default function CampMap() {
   useEffect(() => {
     const sync = () => setDone(readStreak().done);
     sync();
+    void syncProgress();
     window.addEventListener('trench-streak', sync);
     return () => window.removeEventListener('trench-streak', sync);
   }, []);
