@@ -54,9 +54,12 @@ export function parsePageUrl(rawUrl: string): PageToken | null {
   }
 
   if (host === 'trade.padre.gg') {
-    // Padre (pump.fun's terminal). Token pages need a login, so the exact route isn't pinned down: take the first
-    // Solana or EVM address in the path (then the query), a chain word if the URL has one, else the address format.
-    // shortcut: confirm against a real Padre token URL and tighten this to its route.
+    // Padre (pump.fun's terminal): /trade/<solana|bsc|robinhood>/<token contract> (confirmed on live pages, 18 Dec 2026)
+    const [section, chainSlug, routedAddress] = parts;
+    const routed = section === 'trade' ? PADRE_CHAINS[(chainSlug ?? '').toLowerCase()] : undefined;
+    if (routed && routedAddress) return token('padre', routed, routedAddress, 'token');
+    // other shapes (older links, query forms): the first Solana or EVM address in the path, then the query; a chain word
+    // if the URL has one, else the address format
     const candidates = [...parts, ...url.searchParams.values()];
     const address = candidates.find((p) => SOLANA_ADDRESS.test(p) || EVM_ADDRESS.test(p) || EVM_POOL_ID.test(p));
     if (!address) return null;
