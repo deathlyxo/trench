@@ -31,7 +31,8 @@ export type ProfileData = {
   rounds?: Round[];
 };
 export type Style = {
-  buys: number; sells: number; volume_lamports: string; avg_buy_lamports: string | null;
+  /** round trips: a coin bought while flat and sold out (more entries inside one count once); open ones too */
+  trades?: number; buys: number; sells: number; volume_lamports: string; avg_buy_lamports: string | null;
   avg_entry_mcap: number | null; avg_hold_seconds: number | null;
   top_coins?: { symbol: string | null; address: string; trades: number; volume_lamports: string; realised_lamports: string }[];
 };
@@ -199,7 +200,7 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
           value={s?.closed ? `${Math.round((100 * s.wins) / s.closed)}%` : '–'}
           sub={s?.closed ? `${s.wins} of ${s.closed} sells won` : 'No sells yet'}
           meter={s?.closed ? s.wins / s.closed : undefined} />
-        <Cell label="Trades" value={String(style ? style.buys + style.sells : s?.trades ?? 0)}
+        <Cell label="Trades" value={String(style?.trades ?? s?.trades ?? 0)}
           sub={style ? `${style.buys} buys, ${style.sells} sells` : 'All time'} />
         <Cell label="Volume" hint="Paper SOL moved in and out of coins" value={style ? <Money v={Number(style.volume_lamports)} /> : '–'} sub="All time" />
         <Cell label="Typical buy" value={style?.avg_buy_lamports ? <Money v={Number(style.avg_buy_lamports)} /> : '–'} sub="Average size" />

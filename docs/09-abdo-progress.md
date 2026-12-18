@@ -78,6 +78,13 @@ behind a bot check).
 A four.meme coin that finished its curve (status 3, no curve tokens left) is read from its PancakeSwap v2 pool, which
 `getPair(coin, quote)` on the factory names, so it doesn't wait for DexScreener to list the pool (seen: ANON, quoted
 in ZEC, showed "no tradable pool" right after graduating).
+Graduations on every launchpad find the new pool without a listing (checked 18 Dec 2026): pump.fun, Meteora DBC and
+Raydium LaunchLab from the coin's own recent transactions (`discoverSolanaPools`), flap.sh from its portal, four.meme
+from PancakeSwap's factory, and RH Uniswap v4 pools (Pons v2 graduates, Pons v3, lift.fun, Long.xyz) from the
+PoolManager's `Initialize` events over ~6 days, oldest first, deepest wins (anyone can add empty pools: seen 6-9 per
+coin, and lift.fun's API can name an empty one).
+**Trades on the site** are round trips per coin (docs/00 #12): `round_counts` (migration `trades_as_rounds`) feeds the
+leaderboard, the profile's Trades cell and top coins; buys and sells are still shown under it.
 **Load (18 Dec 2026 recheck):** the panel re-reads open positions in the background; those reads share 4 slots
 (`inSlot` in `market.ts`), a reading under 10 s old is reused by the 15 s marks and the stream sync, and drained coins
 are re-read once a minute. The coin on screen skips the queue. Pictures found are kept in `chrome.storage`

@@ -41,7 +41,7 @@ describe('leaderboard', () => {
       [1, 'winner', '20.00'],
       [2, 'loser', '-5.00'],
     ]);
-    expect([rows[0]!.trades, rows[0]!.wins, rows[0]!.closed].map(Number)).toEqual([2, 1, 1]);
+    expect([rows[0]!.trades, rows[0]!.wins, rows[0]!.closed].map(Number)).toEqual([1, 1, 1]); // a buy and a sell: one trade
     expect(Object.keys(rows[0]!)).not.toContain('user_id');
   });
 
@@ -84,11 +84,11 @@ describe('public_profile', () => {
   it('summarises how a trader trades, with the same privacy as the profile', async () => {
     const [{ s: w }] = await as<{ s: Record<string, any> }>(db, 'anon', `select profile_style('Winner') s`);
     expect(w).toMatchObject({
-      buys: 1, sells: 1, volume_lamports: String(4n * SOL), avg_buy_lamports: String(SOL), avg_entry_mcap: 50000,
-      most_traded: { address: MINT, trades: 2 },
+      trades: 1, buys: 1, sells: 1, volume_lamports: String(4n * SOL), avg_buy_lamports: String(SOL), avg_entry_mcap: 50000,
+      most_traded: { address: MINT, trades: 1 },
     });
     expect(w.top_coins).toEqual([
-      { symbol: null, address: MINT, trades: 2, volume_lamports: String(4n * SOL), realised_lamports: String(2n * SOL) },
+      { symbol: null, address: MINT, trades: 1, volume_lamports: String(4n * SOL), realised_lamports: String(2n * SOL) },
     ]);
     expect(w.avg_hold_seconds).toBeGreaterThanOrEqual(0);
     const [{ s: hidden }] = await as<{ s: unknown }>(db, 'anon', `select profile_style('hidden') s`);
@@ -110,5 +110,29 @@ describe('public_profile', () => {
   it('returns null for unknown handles', async () => {
     const [{ p }] = await as<{ p: unknown }>(db, 'anon', `select public_profile('nobody_here') p`);
     expect(p).toBeNull();
+  });
+});
+
+describe('trade count', () => {
+  it('counts a round trip on a coin as one trade, however many entries and exits, and an open round too', async () => {
+    const user = await newUser(db);
+    await as(db, { user }, `insert into profiles (user_id, handle, is_public) values ($1, 'scaler', true)`, [user]);
+    const [acct] = await as<{ id: string }>(db, { user }, `select id from open_practice_account()`);
+    const fill = async (side: string, qty: bigint, cash: bigint) => {
+      const [t] = await as<{ id: string }>(db, 'service', `select id from claim_order($1, $2, $3, $4, 'solana', $5, $6)`, [
+        user, acct!.id, `order-key-${++seq}`, side, MINT, (side === 'buy' ? -cash : -qty).toString(),
+      ]);
+      await as(db, 'service', `select settle_order($1, 'filled', $2, $3, 0, 0, '{"context":{"mcap_usd":50000}}')`, [t!.id, qty.toString(), cash.toString()]);
+    };
+    // round 1: two entries, a partial exit, the rest sold; round 2: bought again, still open
+    await fill('buy', 1000n, -SOL);
+    await fill('buy', 1000n, -SOL);
+    await fill('sell', -500n, SOL / 2n);
+    await fill('sell', -1500n, 2n * SOL);
+    await fill('buy', 400n, -SOL / 2n);
+    const [{ s }] = await as<{ s: Record<string, any> }>(db, 'anon', `select profile_style('scaler') s`);
+    expect(s).toMatchObject({ trades: 2, buys: 3, sells: 2, most_traded: { address: MINT, trades: 2 } });
+    const [row] = await as<Record<string, unknown>>(db, 'anon', `select * from leaderboard(10) where handle = 'scaler'`);
+    expect(Number(row!.trades)).toBe(2);
   });
 });

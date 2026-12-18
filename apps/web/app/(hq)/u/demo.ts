@@ -44,7 +44,7 @@ export const DEMO: ProfileData = {
 };
 
 export const DEMO_STYLE: Style = {
-  buys: 52, sells: 34, volume_lamports: String(61.8 * SOL), avg_buy_lamports: String(0.62 * SOL),
+  trades: 31, buys: 52, sells: 34, volume_lamports: String(61.8 * SOL), avg_buy_lamports: String(0.62 * SOL),
   avg_entry_mcap: 840_000, avg_hold_seconds: 3 * 3600 + 1200,
   top_coins: [
     { symbol: 'WIFHAT', address: 'demo1', trades: 9, volume_lamports: String(8.4 * SOL), realised_lamports: String(2.3 * SOL) },
