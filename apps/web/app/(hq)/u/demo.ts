@@ -7,7 +7,7 @@ const SOL = 1e9;
 // real mints, so the holdings show live values
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const GOAT = 'CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump';
-const pnl = [[60, 0.4], [55, 1.1], [48, 0.7], [41, 1.9], [33, 1.4], [27, 2.6], [20, 2.1], [14, 3.4], [9, 3.0], [4, 4.2], [1, 4.05]];
+const pnl = [[60, 0.4], [55, 1.1], [48, 0.7], [41, 1.9], [33, 1.4], [27, 2.6], [20, 2.1], [17, 2.4], [16, 2.9], [14, 3.4], [12, 3.6], [11, 3.2], [9, 3.0], [7, 3.5], [6, 3.9], [4, 4.2], [3, 4.4], [2, 4.0], [1, 4.05]];
 
 export const DEMO: ProfileData = {
   handle: 'degen_dora',

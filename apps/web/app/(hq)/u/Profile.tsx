@@ -221,7 +221,7 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
         <Book holdings={p.holdings} values={values} rounds={p.rounds ?? []} />
       </section>
       <section className="pf-card pf-activity">
-        <Activity days={p.activity} />
+        <PnlCalendar series={p.pnl_series} joined={p.joined_at} />
       </section>
     </div>
   );
@@ -459,39 +459,67 @@ function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Recor
   );
 }
 
-/** 26 weeks of days (UTC), Monday at the top; brighter means more trades that day. */
-function Activity({ days }: { days: ProfileData['activity'] }) {
-  const WEEKS = 26;
-  const counts = new Map(days.map((d) => [d.d, d.n]));
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const end = new Date(today);
-  end.setUTCDate(end.getUTCDate() + (6 - ((end.getUTCDay() + 6) % 7))); // the Sunday ending this week
-  const cells: { key: string; n: number; future: boolean }[] = [];
-  for (let i = WEEKS * 7 - 1; i >= 0; i--) {
-    const d = new Date(end);
-    d.setUTCDate(end.getUTCDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    cells.push({ key, n: counts.get(key) ?? 0, future: d > today });
-  }
-  // longest run of consecutive trading days in the window
-  let streak = 0, run = 0;
-  for (const c of cells) if (!c.future) { run = c.n ? run + 1 : 0; streak = Math.max(streak, run); }
-  const level = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 10 ? 3 : 4);
-  const active = cells.filter((c) => c.n > 0).length;
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const monthIndex = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+
+/** Banked profit per day (UTC), a month at a time: green and red days, brighter for bigger moves. */
+function PnlCalendar({ series, joined }: { series: ProfileData['pnl_series']; joined: string }) {
+  // the series is a running total at the end of each day something was sold; a day's P&L is the step from the day before
+  const daily = useMemo(() => {
+    const m = new Map<string, number>();
+    let prev = 0;
+    for (const s of series) {
+      const v = Number(s.pnl);
+      m.set(s.d.slice(0, 10), v - prev);
+      prev = v;
+    }
+    return m;
+  }, [series]);
+  const now = new Date();
+  const [month, setMonth] = useState(monthIndex(now));
+  const y = Math.floor(month / 12), mo = month % 12;
+  const lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7; // Monday first
+  const count = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const today = now.toISOString().slice(0, 10);
+  const days = Array.from({ length: count }, (_, i) => {
+    const key = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+    return { n: i + 1, key, v: daily.get(key), future: key > today };
+  });
+  const moves = days.map((d) => d.v ?? 0);
+  const max = Math.max(1, ...moves.map(Math.abs));
+  const total = moves.reduce((t, v) => t + v, 0);
+  const wins = moves.filter((v) => v > 0).length, losses = moves.filter((v) => v < 0).length;
+  const label = new Date(Date.UTC(y, mo, 1)).toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
   return (
     <>
-      <div className="pf-card-head"><h2>Activity</h2><span className="muted pf-head-note">Last {WEEKS} weeks</span></div>
-      <div className="pf-act" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} role="img" aria-label={`Traded on ${active} of the last ${WEEKS * 7} days`}>
-        {cells.map((c) => (
-          <i key={c.key} className={c.future ? 'future' : `l${level(c.n)}`} title={c.future ? undefined : `${c.key}: ${c.n} trade${c.n === 1 ? '' : 's'}`} />
+      <div className="pf-card-head">
+        <h2>PnL calendar</h2>
+        <div className="pf-month">
+          <button aria-label="Previous month" disabled={month <= monthIndex(new Date(joined))} onClick={() => setMonth(month - 1)}>‹</button>
+          <span>{label}</span>
+          <button aria-label="Next month" disabled={month >= monthIndex(now)} onClick={() => setMonth(month + 1)}>›</button>
+        </div>
+      </div>
+      <div className="pf-cal" role="grid" aria-label={`Banked profit by day, ${label}`}>
+        {WEEKDAYS.map((w, i) => <span key={i} className="pf-cal-wd" aria-hidden>{w}</span>)}
+        {Array.from({ length: lead }, (_, i) => <span key={`e${i}`} aria-hidden />)}
+        {days.map((d) => (
+          <div
+            key={d.key}
+            role="gridcell"
+            className={`pf-day${d.future ? ' future' : ''}${d.key === today ? ' today' : ''}${d.v ? (d.v > 0 ? ' up' : ' down') : ''}`}
+            style={d.v ? ({ '--a': Math.abs(d.v) / max } as React.CSSProperties) : undefined}
+          >
+            <span className="pf-day-n">{d.n}</span>
+            {d.v ? <span className="pf-day-v num"><Money v={d.v} signed compact /></span> : null}
+          </div>
         ))}
       </div>
-      <dl className="pf-facts">
-        <div><dt>Days traded</dt><dd className="num">{active}</dd></div>
-        <div><dt>Longest streak</dt><dd className="num">{streak} {streak === 1 ? 'day' : 'days'}</dd></div>
-      </dl>
+      <div className="pf-cal-foot">
+        <span className={`num ${tone(total) ?? ''}`}>{total ? <Money v={total} signed /> : <Money v={0} />}</span>
+        <span className="num"><b className="up">{wins}W</b> / <b className="down">{losses}L</b></span>
+      </div>
     </>
   );
 }

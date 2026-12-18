@@ -36,10 +36,14 @@ export function CoinMark({ chain }: { chain: Chain }) {
   return <span className={`coin-mark coin-${chain}`} role="img" aria-label={TICKER[chain]} />;
 }
 
-const coinDigits = (n: number) => n.toLocaleString('en', { maximumFractionDigits: n < 1 ? 4 : 2 });
+const coinDigits = (n: number, compact = false) =>
+  compact
+    ? n.toLocaleString('en', n < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: n < 10 ? 1 : 0 })
+    : n.toLocaleString('en', { maximumFractionDigits: n < 1 ? 4 : 2 });
 
-/** An amount in 1e9 units of the chain's coin (lamports, nano-BNB, nano-ETH). `signed` shows + for gains. */
-export function Money({ v, signed = false }: { v: number; signed?: boolean }) {
+/** An amount in 1e9 units of the chain's coin (lamports, nano-BNB, nano-ETH). `signed` shows + for gains;
+ *  `compact` rounds harder, for tight spaces. */
+export function Money({ v, signed = false, compact = false }: { v: number; signed?: boolean; compact?: boolean }) {
   const { chain, unit, toggle, coinUsd } = useMoney();
   const sign = v > 0 && signed ? '+' : v < 0 ? '−' : '';
   const abs = Math.abs(v) / 1e9;
@@ -63,7 +67,7 @@ export function Money({ v, signed = false }: { v: number; signed?: boolean }) {
         <>
           {sign}
           <CoinMark chain={chain} />
-          {coinDigits(abs)}
+          {coinDigits(abs, compact)}
         </>
       )}
     </span>
