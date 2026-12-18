@@ -152,7 +152,11 @@ Realtime for your own trades, 15 s polling otherwise).
 
 ## Open items
 
-- **Deploy Boot Camp progress (JJ, 18 Dec 2026):** migration `20261218173901_boot_camp_progress.sql` (lesson_passes table, `pass_lessons`, `certified_at`; the certificate needs every lesson plus `final-exam`) is not on the live project yet; JJ's Supabase login can't see it. Run `npx.cmd supabase db push --remote` from a linked machine. Until then the site keeps progress in the browser and shows no certificate rings. Adding a lesson means a new migration that replaces `boot_camp_lessons()` (a test checks it matches `content/academy/lessons.json`).
+- **Boot Camp progress is live (JJ's migration `20261218173901_boot_camp_progress.sql`, applied 19 Dec 2026):**
+  lesson passes save to the signed-in account and certificate rings show. Adding a lesson means a new migration that
+  replaces `boot_camp_lessons()` (a test checks it matches `content/academy/lessons.json`).
+- JJ's profile redesign shows "Trades" as buys / sells; docs/00 #12 counts a coin's round trip as one trade
+  (`style.trades` from `profile_style`, as the leaderboard does). Switch the cell to the round-trip count.
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
 - Gaps from the 18 Dec trader check: coins no listing knows yet show "Age –" (no free source for a launch time);
