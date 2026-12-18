@@ -22,6 +22,9 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
 - **Pricing:** everything in market cap, never token counts. One shared reader for the extension *and* the server:
   `supabase/functions/_shared/price.ts` (see below). Live layers on top: on-chain streams (`stream.ts`: pump.fun curve,
   PumpSwap, Pancake v2 over PublicNode websockets) and the site chart's latest candle (`chart-lines.ts` → `content.ts`).
+- **Entries and exits** (panel, Activity, chart lines, profile) are the market cap each fill actually executed at
+  (`filledMcap`: impact and coin tax in, our fee out), not the market cap before it; record-trade keeps the latter as
+  `spot_mcap_usd` for its check.
 - **Trading:** Instant mode (P1–P3 presets, one-click) and Advanced (limit, take-profit, stop-loss on market cap). Fills
   simulate fees, impact, slippage (`ledger.ts`, JJ's `_shared/fill.ts`). Repaired on load: fills whose recorded price is
   >10× off what they paid (`repairTrade`).
