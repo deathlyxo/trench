@@ -748,10 +748,10 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .content:has(> .pf) { max-width: none; padding-bottom: 20px; }
 @media (min-width: 1101px) {
   .pf {
-    height: calc(100dvh - 80px); min-height: 640px; padding-top: 12px;
+    min-height: max(640px, calc(100dvh - 80px)); padding-top: 12px; /* fills the screen; grows (short laptops) rather than squash the holdings */
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: 'id id strip strip' 'act chart chart top' 'act book book coins';
+    grid-template-rows: auto auto minmax(210px, 1fr); /* the calendar row takes its natural height; holdings get the rest */
+    grid-template-areas: 'id id strip strip' 'act chart chart top' 'book book book coins';
   }
   .pf-id { grid-area: id; }
   .pf-strip { grid-area: strip; }
@@ -761,6 +761,7 @@ body:has(.scene.entering) .lnav { opacity: 0; }
   .pf-book { grid-area: book; }
   .pf-activity { grid-area: act; }
   .pf-card { min-height: 0; overflow: hidden; }
+  .pf-book, .pf-coins { contain: size; } /* their lists scroll inside; they never make the row taller */
   .pf-chart-wrap { min-height: 0; }
   .pf-trades, .pf-book .table-wrap { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
   .pf-book thead th { position: sticky; top: 0; background: #0d100f; z-index: 1; }
