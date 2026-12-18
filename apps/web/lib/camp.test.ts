@@ -42,3 +42,14 @@ describe('final exam draw', async () => {
     }
   });
 });
+
+describe('lesson order', async () => {
+  const { isOpen } = await import('./camp');
+  it('opens the first lesson, and each next one only after the one before is passed', () => {
+    expect(isOpen('what-is-a-memecoin', [])).toBe(true);
+    expect(isOpen('wallets-and-terminals', [])).toBe(false);
+    expect(isOpen('wallets-and-terminals', ['what-is-a-memecoin'])).toBe(true);
+    expect(isOpen('bonding-curves', ['what-is-a-memecoin'])).toBe(false);
+    expect(isOpen('not-a-lesson', ['what-is-a-memecoin'])).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import lessons from '../../../content/academy/lessons.json';
-import { WORLDS, allLessons, isCertified, lessonsIn, rank } from '../lib/camp';
+import { WORLDS, allLessons, isCertified, isOpen, lessonsIn, rank } from '../lib/camp';
 import { readStreak } from '../lib/streak';
 import { syncProgress } from '../lib/progress';
 import Icon from './Icon';
@@ -97,19 +97,20 @@ export default function CampMap() {
         </div>
         <ol className="camp-stops">
           {stops.map((l, i) => {
-            const state = done.includes(l.slug) ? 'done' : l.slug === nextLesson?.slug ? 'next' : 'todo';
+            const state = done.includes(l.slug) ? 'done' : l.slug === nextLesson?.slug ? 'next' : isOpen(l.slug, done) ? 'todo' : 'locked';
             const num = lessons.indexOf(l) + 1;
             return (
               <li key={l.slug} className={`camp-stop ${state}`} style={{ '--i': i } as React.CSSProperties}>
-                <Link href={`/academy/${l.slug}/`}>
+                {(() => { const inner = (<>
                   <span className="camp-node">
-                    {state === 'done' ? <Icon name="check" size={26} /> : <span className="num">{num}</span>}
+                    {state === 'done' ? <Icon name="check" size={26} /> : state === 'locked' ? <Icon name="lock" size={22} /> : <span className="num">{num}</span>}
                     {state === 'next' && <span className="camp-go">Start</span>}
                   </span>
                   <b>{l.title}</b>
                   <span className="camp-sum">{l.summary}</span>
-                  <span className="camp-meta">{l.minutes} min + quiz{state === 'done' ? ' · passed' : ''}</span>
-                </Link>
+                  <span className="camp-meta">{state === 'locked' ? 'Locked: pass the lesson before' : `${l.minutes} min + quiz${state === 'done' ? ' · passed' : ''}`}</span>
+                </>);
+                return state === 'locked' ? <a aria-disabled="true">{inner}</a> : <Link href={`/academy/${l.slug}/`}>{inner}</Link>; })()}
               </li>
             );
           })}

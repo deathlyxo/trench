@@ -13,6 +13,7 @@ const PATHS = {
   arrow: 'M5 12h14m-6-6 6 6-6 6',
   check: 'M5 12.5 10 17l9-10',
   x: 'M6 6l12 12M18 6 6 18',
+  lock: 'M6 11h12v10H6V11Zm2.5 0V7.5a3.5 3.5 0 0 1 7 0V11',
 } as const;
 
 export type IconName = keyof typeof PATHS;

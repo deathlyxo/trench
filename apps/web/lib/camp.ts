@@ -34,5 +34,11 @@ export function rank(done: string[]): string {
 
 export const isCertified = (done: string[]) => allLessons(done) && done.includes(EXAM);
 
+/** Lessons open in order: the first is always open, each next one once the one before is passed. */
+export function isOpen(slug: string, done: string[]) {
+  const i = lessons.findIndex((l) => l.slug === slug);
+  return i === 0 || (i > 0 && done.includes(lessons[i - 1]!.slug));
+}
+
 /** Quiz pass mark: 3 of 4. */
 export const PASS = 0.75;

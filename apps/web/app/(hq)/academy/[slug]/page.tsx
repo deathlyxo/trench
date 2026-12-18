@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Quiz, { type Question } from '../../../../components/Quiz';
 import ReadProgress from '../../../../components/ReadProgress';
+import { LessonGate, LessonSteps, NextLink } from '../../../../components/LessonGate';
 import { lessonsIn, worldOf } from '../../../../lib/camp';
 import lessons from '../../../../../../content/academy/lessons.json';
 import quizzes from '../../../../../../content/academy/quizzes.json';
@@ -50,17 +51,12 @@ export default async function Lesson({ params }: Props) {
             <li>{lesson.minutes} min read</li>
             <li>{questions.length}-question quiz</li>
           </ul>
-          <ol className="lesson-steps" aria-label={`${world.name} lessons`}>
-            {siblings.map((s) => (
-              <li key={s.slug} className={s.slug === slug ? 'on' : ''}>
-                <Link href={`/academy/${s.slug}/`} title={s.title}>{s.title}</Link>
-              </li>
-            ))}
-          </ol>
+          <LessonSteps slug={slug} label={`${world.name} lessons`} steps={siblings.map((s) => ({ slug: s.slug, title: s.title }))} />
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="lesson-art" src={world.art} alt="" />
       </header>
+      <LessonGate slug={slug}>
       <article className="prose">
         <Content />
       </article>
@@ -71,12 +67,9 @@ export default async function Lesson({ params }: Props) {
             Previous<strong>{prev.title}</strong>
           </Link>
         )}
-        {next && (
-          <Link href={`/academy/${next.slug}/`}>
-            Next<strong>{next.title}</strong>
-          </Link>
-        )}
+        <NextLink slug={slug} next={next && { slug: next.slug, title: next.title }} />
       </nav>
+      </LessonGate>
     </div>
   );
 }
