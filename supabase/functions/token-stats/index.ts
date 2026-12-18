@@ -7,6 +7,8 @@ import { computeStats, earlyBuyers, holdersOf, isFresh, makeRpc, pumpCreator, to
 
 const KEY = Deno.env.get('HELIUS_API_KEY') ?? '';
 const rpc = KEY ? makeRpc(`https://mainnet.helius-rpc.com/?api-key=${KEY}`) : null;
+/** the slow parts (launch buyers, wallet freshness) share Helius's rate with lower priority */
+const rpcBackground = KEY ? makeRpc(`https://mainnet.helius-rpc.com/?api-key=${KEY}`, { background: true }) : null;
 const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 const CORS = {
@@ -27,7 +29,7 @@ const SLOW_MS = 600_000;
 function early(mint: string): Promise<Early> {
   const hit = earlyCache.get(mint);
   if (hit && Date.now() - hit.at < SLOW_MS) return hit.early;
-  const p = earlyBuyers(rpc!, mint).catch(() => null);
+  const p = earlyBuyers(rpcBackground!, mint).catch(() => null);
   earlyCache.set(mint, { at: Date.now(), early: p });
   return p;
 }
@@ -35,19 +37,32 @@ function early(mint: string): Promise<Early> {
 function fresh(owner: string): Promise<boolean> {
   const hit = freshCache.get(owner);
   if (hit && Date.now() - hit.at < SLOW_MS) return hit.fresh;
-  const p = isFresh(rpc!, owner).catch(() => false);
+  const p = isFresh(rpcBackground!, owner).catch(() => false);
   freshCache.set(owner, { at: Date.now(), fresh: p });
   return p;
 }
 
+/** How long a first request waits for the slow parts (launch buyers, wallet freshness) before answering without them. */
+const QUICK_MS = 800;
+const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+/**
+ * Holders, Top 10 and Dev always; bundlers, snipers and fresh wallets when they are ready within QUICK_MS (a coin's
+ * first request: they take several calls under the free plan's rate limit). They keep computing after the answer, so
+ * the extension's next request has them.
+ */
 async function compute(mint: string): Promise<HolderStats> {
   let creator = creatorCache.get(mint);
   if (!creator) creatorCache.set(mint, (creator = pumpCreator(rpc!, mint).catch(() => null)));
-  const [supply, holders, first, dev] = await Promise.all([rpc!('getTokenSupply', [mint]), holdersOf(rpc!, mint), early(mint), creator]);
+  // the holders first: the launch-buyer search takes many calls, and started alongside it took the free plan's 8 calls a
+  // second away from the parts every answer needs (first answers took 4-7 s)
+  const [supply, holders, dev] = await Promise.all([rpc!('getTokenSupply', [mint]), holdersOf(rpc!, mint), creator]);
+  const firstBuyers = early(mint);
   const top = topWallets(holders.byOwner);
-  const flags = await Promise.all(top.map(fresh));
-  const freshOwners = new Set(top.filter((_, i) => flags[i]));
-  return computeStats(BigInt(supply?.value?.amount ?? 0), holders.byOwner, holders.capped, dev, first, freshOwners);
+  const freshOwners = Promise.all(top.map(fresh)).then((flags) => new Set(top.filter((_, i) => flags[i])));
+  (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(Promise.all([firstBuyers, freshOwners]));
+  const [first, freshSet] = await Promise.all([within(firstBuyers, QUICK_MS), within(freshOwners, QUICK_MS)]);
+  return computeStats(BigInt(supply?.value?.amount ?? 0), holders.byOwner, holders.capped, dev, first, freshSet);
 }
 
 Deno.serve(async (req) => {
@@ -65,7 +80,10 @@ Deno.serve(async (req) => {
     stats.catch(() => statsCache.delete(mint)); // a failed run is not cached
   }
   try {
-    return json(await stats);
+    const out = await stats;
+    // answered without the slow parts: not kept, so the next request picks them up as soon as they are done
+    if (out.freshPct == null || (out.bundlerPct == null && earlyCache.has(mint))) statsCache.delete(mint);
+    return json(out);
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
     console.error('token-stats', mint, detail);

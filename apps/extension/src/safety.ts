@@ -43,11 +43,8 @@ async function chainStats(address: string): Promise<HolderStats | null> {
   return error || !data || typeof data.holders !== 'number' ? null : (data as HolderStats);
 }
 
-async function solana(address: string): Promise<Stat[]> {
-  const [rc, live] = await Promise.all([
-    getJson(`https://api.rugcheck.xyz/v1/tokens/${address}/report`).catch(() => ({})),
-    chainStats(address).catch(() => null),
-  ]);
+/** The Solana card from RugCheck's report and, when our server has them, live holder stats from the chain. */
+function solana(rc: any, live: HolderStats | null): Stat[] {
   const pools = new Set<string>((rc.markets ?? []).map((m: any) => String(m.pubkey)));
   for (const [k, v] of Object.entries((rc.knownAccounts ?? {}) as Record<string, { type?: string }>)) {
     if (v?.type === 'AMM' || v?.type === 'LOCKER') pools.add(k);
@@ -123,19 +120,40 @@ async function dexPaid(chain: Chain, address: string): Promise<Stat> {
   return { label: 'Dex Paid', value: paid ? 'Paid' : 'Unpaid', health: paid ? 'good' : 'bad', title: 'Has the team paid for a DexScreener profile?' };
 }
 
-const cache = new Map<string, { at: number; stats: Promise<Stat[]> }>();
+/** A card in two steps: `early` as soon as the fast public sources answer (Solana: RugCheck, ~1 s), `full` once our
+ * live chain stats are in too (a coin's first request can take a few seconds). On BSC / RH both are the same. */
+export type Safety = { early: Promise<Stat[]>; full: Promise<Stat[]> };
+
+const cache = new Map<string, { at: number; safety: Safety }>();
 
 /** Stats for a coin, cached 5 s: the panel refreshes them after trades on the coin (and every 30 s); the server keeps
  * its own 10 s per-coin copy, so trades on a busy coin don't multiply calls. */
-export function tokenSafety(chain: Chain, address: string, poolAddresses: string[] = []): Promise<Stat[]> {
+export function tokenSafety(chain: Chain, address: string, poolAddresses: string[] = []): Safety {
   const key = `${chain}:${address}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 5_000) return hit.stats;
+  if (hit && Date.now() - hit.at < 5_000) return hit.safety;
   const pools = new Set(poolAddresses.map((a) => a.toLowerCase()));
-  const stats = Promise.all([
-    (chain === 'solana' ? solana(address) : evm(chain, address, pools)).catch(() => [] as Stat[]),
-    dexPaid(chain, address).catch(() => null),
-  ]).then(([s, paid]) => (paid ? [...s, paid] : s));
-  cache.set(key, { at: Date.now(), stats });
-  return stats;
+  const paid = dexPaid(chain, address).catch(() => null);
+  const withPaid = async (s: Stat[]) => {
+    const p = await paid;
+    return p ? [...s, p] : s;
+  };
+  let safety: Safety;
+  if (chain === 'solana') {
+    const rc = getJson(`https://api.rugcheck.xyz/v1/tokens/${address}/report`).catch(() => ({}));
+    const live = chainStats(address).catch(() => null);
+    safety = {
+      early: rc.then((r) => withPaid(solana(r, null))),
+      full: Promise.all([rc, live]).then(([r, l]) => withPaid(solana(r, l))),
+    };
+  } else {
+    const full = evm(chain, address, pools).catch(() => [] as Stat[]).then(withPaid);
+    safety = { early: full, full };
+  }
+  cache.set(key, { at: Date.now(), safety });
+  return safety;
 }
+
+/** Live stats that came back without bundlers, snipers or fresh wallets (our server answers a coin's first request
+ * before those are done): worth asking again shortly. */
+export const missingLive = (chain: Chain, stats: Stat[]) => chain === 'solana' && !stats.some((s) => s.label === 'Fresh wallets');

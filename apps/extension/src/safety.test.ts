@@ -31,7 +31,9 @@ describe('tokenSafety', () => {
       },
       'api.dexscreener.com': { orders: [{ status: 'approved' }] },
     });
-    const s = await tokenSafety('solana', 'Sol1111111111111111111111111111111111111aaa');
+    const card = tokenSafety('solana', 'Sol1111111111111111111111111111111111111aaa');
+    const s = await card.full;
+    expect(await card.early).toEqual(s); // no live stats in tests: the early card is already complete
     expect(value(s, 'Top 10')).toMatchObject({ value: '7.25%', health: 'good' });
     expect(value(s, 'Dev')).toMatchObject({ value: '6.00%', health: 'bad' }); // 6% of supply: over 5%
     expect(value(s, 'Holders')).toMatchObject({ value: '315', health: 'neutral' });
@@ -51,7 +53,7 @@ describe('tokenSafety', () => {
       } } },
       'api.dexscreener.com': { orders: [] },
     });
-    const s = await tokenSafety('bsc', '0xcoin', ['0xpool']);
+    const s = await tokenSafety('bsc', '0xcoin', ['0xpool']).full;
     expect(value(s, 'Top 10')).toMatchObject({ value: '25.0%', health: 'bad' }); // 25%: over 20%
     expect(value(s, 'Tax')).toMatchObject({ value: '10.0%', health: 'bad' });
     expect(value(s, 'Honeypot')).toMatchObject({ value: 'Yes', health: 'bad' });

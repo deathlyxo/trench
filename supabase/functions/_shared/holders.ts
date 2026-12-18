@@ -11,14 +11,19 @@ import { PUMP_PROGRAM, fromBase58, fromBase64, isOnCurve, base58, pumpCurveAddre
 
 export type Rpc = (method: string, params: unknown) => Promise<any>;
 
-/** Helius's free plan allows ~10 requests a second: stay under it and wait out a refusal instead of failing. */
+/**
+ * Helius's free plan allows ~10 requests a second: stay under it and wait out a refusal instead of failing. Background
+ * work (launch buyers, wallet freshness) gets at most BACKGROUND_PER_SECOND of them, so the calls an answer is waiting
+ * for always have room (one coin's launch-buyer search held a second coin's first answer up for seconds).
+ */
 const PER_SECOND = 8;
+const BACKGROUND_PER_SECOND = 5;
 const recent: number[] = [];
-async function slot() {
+async function slot(background: boolean) {
   for (;;) {
     const now = Date.now();
     while (recent.length && now - recent[0]! >= 1000) recent.shift();
-    if (recent.length < PER_SECOND) {
+    if (recent.length < (background ? BACKGROUND_PER_SECOND : PER_SECOND)) {
       recent.push(now);
       return;
     }
@@ -26,10 +31,10 @@ async function slot() {
   }
 }
 
-export function makeRpc(url: string): Rpc {
+export function makeRpc(url: string, opts: { background?: boolean } = {}): Rpc {
   return async (method, params) => {
     for (let attempt = 0; ; attempt++) {
-      await slot();
+      await slot(Boolean(opts.background));
       const r = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -84,22 +89,30 @@ export const FRESH_SAMPLE = 20;
  * "Holders" means current holders; RugCheck's larger count includes every account that ever held the coin.
  */
 export async function holdersOf(rpc: Rpc, mint: string): Promise<{ byOwner: Map<string, bigint>; capped: boolean }> {
-  const program = (await rpc('getAccountInfo', [mint, { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }]))?.value?.owner;
-  if (typeof program !== 'string') throw new Error('mint not found');
-  // token account layout (Token and Token-2022): mint @0, owner @32, amount u64 @64
-  const accounts: { account: { data: [string, string] } }[] =
-    (await rpc('getProgramAccounts', [program, { encoding: 'base64', dataSlice: { offset: 32, length: 40 }, filters: [{ memcmp: { offset: 0, bytes: mint } }] }])) ?? [];
+  // Helius's token-account index, looked up by mint and paged by cursor: only this coin's accounts. (The plain
+  // getProgramAccounts is refused for coins with many holders; its paged V2 scans the whole token program and can
+  // return empty pages before reaching a small coin.) At most HOLDER_PAGES pages: a coin past that shows "N+" holders.
   const byOwner = new Map<string, bigint>();
-  for (const a of accounts) {
-    const b = fromBase64(a.account.data[0]);
-    if (b.length < 40) continue;
-    const amount = new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(32, true);
-    if (amount === 0n) continue;
-    const owner = hexOf(b.subarray(0, 32));
-    byOwner.set(owner, (byOwner.get(owner) ?? 0n) + amount);
-  }
-  return { byOwner, capped: false };
+  let cursor: string | undefined;
+  let page = 0;
+  let more = false;
+  do {
+    const res: any = await rpc('getTokenAccounts', { mint, limit: HOLDER_PAGE_SIZE, ...(cursor ? { cursor } : {}), options: { showZeroBalance: false } });
+    const list: { owner?: string; amount?: number | string }[] = res?.token_accounts ?? [];
+    for (const a of list) {
+      if (typeof a.owner !== 'string') continue;
+      const amount = BigInt(a.amount ?? 0);
+      if (amount === 0n) continue;
+      const owner = ownerKey(a.owner);
+      byOwner.set(owner, (byOwner.get(owner) ?? 0n) + amount);
+    }
+    cursor = typeof res?.cursor === 'string' && res.cursor ? res.cursor : undefined;
+    more = Boolean(cursor) && list.length === HOLDER_PAGE_SIZE;
+  } while (more && ++page < HOLDER_PAGES);
+  return { byOwner, capped: more };
 }
+const HOLDER_PAGE_SIZE = 1000;
+const HOLDER_PAGES = 15;
 
 /** The coin's first buyers and the block each first bought in, from its oldest transactions. Null if too old to reach. */
 export async function earlyBuyers(rpc: Rpc, mint: string, maxPages = 30, sample = 30): Promise<{ creationSlot: number; buyers: Map<string, number> } | null> {

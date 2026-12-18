@@ -11,7 +11,7 @@ import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive,
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
 import * as api from './api.ts';
-import { tokenSafety } from './safety.ts';
+import { missingLive, tokenSafety, type Stat } from './safety.ts';
 import * as wallet from './wallet.ts';
 import * as images from './images.ts';
 import { viaGateway } from './images.ts';
@@ -162,6 +162,8 @@ async function detect(url: string | undefined) {
   showEmpty('Finding this token…');
   try {
     const target = await resolvePage(page);
+    // start Token info's lookups now, while the price loads: the card picks the same requests up when it draws
+    if (target) void tokenSafety(target.chain, target.address);
     if (seq !== state.detectSeq) return;
     if (!target) return showEmpty('No tradable pool found for this page on SOL, BSC or RH.');
     state.pageChain = target.chain;
@@ -197,17 +199,37 @@ function safetySoon() {
   }, 3000);
 }
 
-/** Token info card: holder and safety stats for the coin on screen (loaded once per coin, cached a minute). */
+/** Token info card: holder and safety stats for the coin on screen. The fast public sources are drawn first (~1 s);
+ * the live chain stats replace them when they arrive, and are asked for again if our server answered without its slow
+ * parts (bundlers, snipers, fresh wallets) on a coin's first request. */
+const liveRetries = new Map<string, number>();
 async function renderSafety(m: Market) {
   const key = `${m.chain}:${m.address}`;
   const card = $('safety');
   card.hidden = false;
   if (card.dataset.key !== key) {
     card.dataset.key = key;
+    delete card.dataset.full;
     $('safety-grid').replaceChildren(el('span', 'muted small', 'Loading…'));
     $('safety-note').textContent = '';
   }
-  const fetched = await tokenSafety(m.chain, m.address, [m.context.pair]);
+  const { early, full } = tokenSafety(m.chain, m.address, [m.context.pair]);
+  let done = false;
+  // the quick card only fills an empty one: a refresh never steps back from live stats to RugCheck's
+  void early.then((stats) => !done && card.dataset.full !== key && drawSafety(key, m.chain, stats));
+  const stats = await full;
+  done = true;
+  drawSafety(key, m.chain, stats);
+  if (card.dataset.key === key) card.dataset.full = key;
+  const tries = liveRetries.get(key) ?? 0;
+  // the server finishes them in the background, 10-30 s after a coin's first request: look again every 4 s, 8 times at most
+  if (missingLive(m.chain, stats) && tries < 8) {
+    liveRetries.set(key, tries + 1);
+    setTimeout(() => state.market && `${state.market.chain}:${state.market.address}` === key && void renderSafety(state.market), 4000);
+  }
+}
+
+function drawSafety(key: string, chain: Chain, fetched: Stat[]) {
   if ($('safety').dataset.key !== key || !state.market) return; // switched or closed the coin meanwhile
   // a launchpad's own tax (flap.sh, read from its portal) is invisible to GoPlus / RugCheck: the chain's figure wins
   const tax = (state.market.pool.taxBps ?? 0) / 100;
@@ -223,11 +245,12 @@ async function renderSafety(m: Market) {
         })
       : [el('span', 'muted small', 'No holder data for this coin yet.')]),
   );
+  const live = stats.some((s) => s.label === 'Holders' && s.title?.includes('live from the chain'));
   $('safety-note').textContent =
-    m.chain === 'solana'
-      ? stats.some((s) => s.label === 'Bundlers')
-        ? 'Holders, Top 10, Dev, bundlers, snipers, fresh wallets: live from the chain · Safety: RugCheck · Dex Paid: DexScreener'
-        : 'Holders and safety: RugCheck · Dex Paid: DexScreener'
+    chain === 'solana'
+      ? live
+        ? `Holders, Top 10, Dev${stats.some((s) => s.label === 'Bundlers') ? ', bundlers, snipers, fresh wallets' : ''}: live from the chain · Safety: RugCheck · Dex Paid: DexScreener`
+        : 'Holders and safety: RugCheck · Dex Paid: DexScreener · live holder stats loading…'
       : 'Holders and safety: GoPlus · Dex Paid: DexScreener';
 }
 

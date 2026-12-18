@@ -71,6 +71,13 @@ sent signed) and tags them verified when its own reading also sees the pool drai
 fire on a drained coin (at 0); buy orders never fire into one. Uniswap v4 pools (RH) can't be read on chain: listings only.
 Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test.ts`.
 
+- **Token info speed** (18 Dec 2026): the card starts loading when the page's coin is known (not after the price), draws
+  RugCheck / GoPlus + Dex Paid at once (~1 s) and swaps in our live chain stats when they arrive (`tokenSafety` returns
+  `{ early, full }`). `token-stats` reads holders from Helius's token-account index (`getTokenAccounts`, by mint; the plain
+  `getProgramAccounts` is refused for busy coins), answers after holders / Top 10 / Dev (~1.3 s) and finishes bundlers,
+  snipers and fresh wallets in the background at a lower share of Helius's rate; the card asks again every 4 s until
+  they are in.
+
 ## Server (Supabase)
 
 - **Project:** `kilvqbouzmcxmzvycmrp` ("trench", Mumbai), on the owner's own account (org "Trench"). JJ's old project
