@@ -31,6 +31,19 @@ export function fourMemeCurve(w: bigint[], token: string): CurveState | null {
   return { quote: w[1] === 0n ? null : asAddress(w[1]), tokenReserve: t, quoteReserve: (k * 10n ** 18n) / t };
 }
 
+/**
+ * A four.meme coin that finished its curve (status 3, every curve token sold) trades in a PancakeSwap v2 pool against
+ * its quote token: that token's address, or null for BNB. Undefined while it is still on the curve, or not four.meme.
+ */
+export function fourMemeGraduated(w: bigint[], token: string): string | null | undefined {
+  if (w.length < 13 || asAddress(w[0]) !== token.toLowerCase()) return undefined;
+  if (w[12] !== 3n && w[7] !== 0n) return undefined;
+  return w[1] === 0n ? null : asAddress(w[1]);
+}
+
+/** PancakeSwap v2 on BSC: factory getPair(tokenA, tokenB) → the pair, zero if none. */
+export const PANCAKE_V2 = { factory: '0xca143ce32fe78f1f7019d7d551a6402fc5350c73', getPair: '0xe6a43905' };
+
 export const FLAP = {
   /** the portal (a proxy, same ABI on both chains) */
   portal: { bsc: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0', robinhood: '0x26605f322f7ff986f381bb9a6e3f5dab0beaeb09' } as Record<string, string>,

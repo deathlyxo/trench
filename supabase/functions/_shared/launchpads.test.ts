@@ -2,7 +2,7 @@
 // launchpad itself or DexScreener showed at the time.
 import { describe, expect, it } from 'vitest';
 import { decodeDammV2, decodeDbcConfig, decodeDbcPool, decodeLaunchLab, dbcReserves, fromBase58, sqrtReserves } from './solana.ts';
-import { flapCurve, fourMemeCurve, v4Reserves } from './evm-curves.ts';
+import { flapCurve, fourMemeCurve, fourMemeGraduated, v4Reserves } from './evm-curves.ts';
 
 /** An account buffer with an 8-byte discriminator and fields written at their offsets. */
 function account(size: number, disc: string, fields: [number, 'u8' | 'u64' | 'u128' | 'key', bigint | number | string][]): Uint8Array {
@@ -81,5 +81,24 @@ describe('BSC / RH launchpad curves', () => {
     expect(c.quote).toBeNull();
     expect(Number(c.quoteReserve) / Number(c.tokenReserve)).toBeCloseTo(1.1224e-8, 11); // DexScreener 1.122e-8
     expect(Number(c.quoteReserve) / 1e18).toBeCloseTo(4.35, 1);
+  });
+});
+
+describe('fourMemeGraduated', () => {
+  // ANON (18 Dec 2026): quoted in ZEC, every curve token sold (offers 0), status 3; trades in a PancakeSwap v2 pool
+  const ANON = '0xa1496185ccd9618b35531f48a205488a5683ffff';
+  const ZEC = '0x1ba42e5193dfa8b03d15dd1b86a3113bbbef8eeb';
+  const record = [BigInt(ANON), BigInt(ZEC), 1511160877399092171383996n, 10n ** 27n, 8n * 10n ** 26n, 12543000000000000000n, 0n, 0n,
+    12542999999399999995n, 61460699997n, 4613300806684931505142864515n, 273972602739726027397260273n, 3n];
+
+  it('names the quote token of a finished curve, and reads it as no longer a curve', () => {
+    expect(fourMemeGraduated(record, ANON)).toBe(ZEC);
+    expect(fourMemeCurve(record, ANON)).toBeNull();
+  });
+  it('is undefined while on the curve or for another coin, and null (BNB) for a BNB-quoted one', () => {
+    const onCurve = [...record.slice(0, 7), 5n, ...record.slice(8, 12), 0n];
+    expect(fourMemeGraduated(onCurve, ANON)).toBeUndefined();
+    expect(fourMemeGraduated(record, ZEC)).toBeUndefined();
+    expect(fourMemeGraduated([record[0], 0n, ...record.slice(2)], ANON)).toBeNull();
   });
 });

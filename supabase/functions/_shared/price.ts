@@ -16,7 +16,7 @@ import {
   fromBase64, mintsDescending, programAddress, pumpCurveAddress, pumpCurveQuote, pumpSwapReserves, sqrtReserves, u64,
   type DbcConfig, type Reserves,
 } from './solana.ts';
-import { FLAP, FOUR_MEME, PONS, UNISWAP_V4, asAddress, flapCurve, fourMemeCurve, padAddress, v4Reserves, words, type CurveState } from './evm-curves.ts';
+import { FLAP, FOUR_MEME, PANCAKE_V2, PONS, UNISWAP_V4, asAddress, flapCurve, fourMemeCurve, fourMemeGraduated, padAddress, v4Reserves, words, type CurveState } from './evm-curves.ts';
 
 export type PriceChain = 'solana' | 'bsc' | 'robinhood';
 
@@ -637,6 +637,16 @@ export async function evmCurve(chain: PriceChain, address: string, nUsd: number,
   ]);
   const fourState = fourMemeCurve(words(four), a);
   if (fourState) return curveReading(chain, fourState, 18, nUsd, supply, 'four-meme', FOUR_MEME.manager);
+  // graduated four.meme coins: their PancakeSwap pool, asked of the factory (listings can lag; seen: a ZEC-quoted coin
+  // DexScreener still showed only on its finished curve)
+  const graduatedQuote = fourMemeGraduated(words(four), a);
+  if (graduatedQuote !== undefined) {
+    const pair = asAddress(words(await ethCall(chain, PANCAKE_V2.factory, PANCAKE_V2.getPair + padAddress(a) + padAddress(graduatedQuote ?? NETWORK[chain].wrapped)).catch(() => null))[0] ?? 0n);
+    if (!/^0x0{40}$/.test(pair)) {
+      const r = await evmPool(chain, pair, a, nUsd, 'pancakeswap_v2', supply).catch(() => null);
+      if (r) return r;
+    }
+  }
   const v7 = words(flap);
   const flapState = flapCurve(v7);
   const taxBps = v7.length > 12 && v7[12] < 10_000n ? Number(v7[12]) : 0; // flap.sh coins can tax buys and sells (seen: 10%)

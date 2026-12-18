@@ -75,6 +75,9 @@ fire on a drained coin (at 0); buy orders never fire into one. Uniswap v4 pools 
 two tokens come from PositionManager, or from the listing when PositionManager has no record (Long.xyz adds liquidity
 with its own contract; its `…1e18` coins are quoted in DJT). Long.xyz coins have no picture we can fetch (its app sits
 behind a bot check).
+A four.meme coin that finished its curve (status 3, no curve tokens left) is read from its PancakeSwap v2 pool, which
+`getPair(coin, quote)` on the factory names, so it doesn't wait for DexScreener to list the pool (seen: ANON, quoted
+in ZEC, showed "no tradable pool" right after graduating).
 **Load (18 Dec 2026 recheck):** the panel re-reads open positions in the background; those reads share 4 slots
 (`inSlot` in `market.ts`), a reading under 10 s old is reused by the 15 s marks and the stream sync, and drained coins
 are re-read once a minute. The coin on screen skips the queue. Pictures found are kept in `chrome.storage`
