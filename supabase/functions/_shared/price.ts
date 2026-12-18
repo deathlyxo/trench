@@ -35,6 +35,8 @@ export type Reading = {
   /** the pool holds under MIN_POOL_USD of the chain's coin (rugged or emptied): its spot price is leftover dust, so
    * price and market cap are 0 (unknown); the reserves stay, so a fill or exit value is what selling into it returns */
   drained?: boolean;
+  /** the coin's own tax on buys and sells, bps (flap.sh), charged in fills on top of our fee */
+  taxBps?: number;
 };
 
 export const NETWORK: Record<PriceChain, { ds: string; gt: string; wrapped: string }> = {
@@ -214,7 +216,7 @@ export async function chainSupply(chain: PriceChain, address: string): Promise<n
 }
 
 // what a pool holds and the coin's decimals and supply rarely change: read them once per 10 minutes
-const evmStatic = new Map<string, { at: number; coinIs0: boolean; decimals: number; supply: number } | null>();
+const evmStatic = new Map<string, { at: number; coinIs0: boolean; decimals: number; supply: number; quote: string } | null>();
 async function evmPoolInfo(chain: PriceChain, pool: string, coin: string) {
   const key = `${chain}:${pool}:${coin}`;
   const hit = evmStatic.get(key);
@@ -222,13 +224,13 @@ async function evmPoolInfo(chain: PriceChain, pool: string, coin: string) {
   const [t0, t1, dec, total] = await Promise.all([
     ethCall(chain, pool, '0x0dfe1681'), ethCall(chain, pool, '0xd21220a7'), ethCall(chain, coin, '0x313ce567'), ethCall(chain, coin, '0x18160ddd'),
   ]);
-  const w = NETWORK[chain].wrapped;
   const a0 = t0 && addressOf(t0);
   const a1 = t1 && addressOf(t1);
-  const coinIs0 = a0 === coin && a1 === w;
-  const pairs = coinIs0 || (a1 === coin && a0 === w); // the pool must really hold this coin against the chain's coin
+  const coinIs0 = a0 === coin;
+  // the pool must really hold this coin; the other side is the chain's coin or a token valued through it (seen: FXIon)
+  const quote = coinIs0 ? a1 : a1 === coin ? a0 : null;
   const decimals = dec ? Number(word(dec, 0)) : NaN;
-  const info = pairs && decimals >= 0 && decimals <= 36 && total ? { at: Date.now(), coinIs0, decimals, supply: Number(word(total, 0)) / 10 ** decimals } : null;
+  const info = quote && decimals >= 0 && decimals <= 36 && total ? { at: Date.now(), coinIs0, decimals, supply: Number(word(total, 0)) / 10 ** decimals, quote } : null;
   evmStatic.set(key, info);
   return info;
 }
@@ -239,19 +241,24 @@ export async function evmPool(chain: PriceChain, pool: string, coin: string, nUs
   const info = await evmPoolInfo(chain, pool.toLowerCase(), coin.toLowerCase());
   if (!info || !(info.supply > 0)) return null;
   const supply = circulating ?? info.supply;
+  // a token on the other side is valued in the chain's coin (its USD price and decimals)
+  const q = info.quote === NETWORK[chain].wrapped ? { usd: nUsd, decimals: 18 } : await evmQuote(chain, info.quote);
+  if (!q) return null;
+  const toNative = (raw: number) => (raw / 10 ** q.decimals) * (q.usd / nUsd);
   const v2 = await ethCall(chain, pool, '0x0902f1ac').catch(() => null); // getReserves(): v2 only
   if (v2) {
     const r0 = word(v2, 0);
     const r1 = word(v2, 1);
-    const r = { tokenReserve: Number(info.coinIs0 ? r0 : r1) / 10 ** info.decimals, solReserve: Number(info.coinIs0 ? r1 : r0) / 1e18 };
+    const r = { tokenReserve: Number(info.coinIs0 ? r0 : r1) / 10 ** info.decimals, solReserve: toNative(Number(info.coinIs0 ? r1 : r0)) };
     return r.solReserve > 0 && r.tokenReserve > 0 ? reading(r, nUsd, supply, 'evm-pool', dex, pool) : null;
   }
-  // v3: the exact price from slot0's sqrtPriceX96; depth from the pool's BNB / ETH balance (an estimate: ranges differ)
-  const [slot0, bal] = await Promise.all([ethCall(chain, pool, '0x3850c7bd'), ethCall(chain, NETWORK[chain].wrapped, '0x70a08231' + pad(pool))]);
+  // v3: the exact price from slot0's sqrtPriceX96; depth from the pool's balance of the other coin (an estimate: ranges differ)
+  const [slot0, bal] = await Promise.all([ethCall(chain, pool, '0x3850c7bd'), ethCall(chain, info.quote, '0x70a08231' + pad(pool))]);
   if (!slot0 || !bal) return null;
   const raw1per0 = Number(word(slot0, 0)) ** 2 / 2 ** 192;
-  const priceNative = (info.coinIs0 ? raw1per0 : 1 / raw1per0) * 10 ** info.decimals / 1e18;
-  const sol = Number(word(bal, 0)) / 1e18;
+  const priceQuote = (info.coinIs0 ? raw1per0 : 1 / raw1per0) * 10 ** info.decimals / 10 ** q.decimals;
+  const priceNative = priceQuote * (q.usd / nUsd);
+  const sol = toNative(Number(word(bal, 0)));
   if (!(priceNative > 0 && sol > 0)) return null;
   return { ...reading({ solReserve: sol, tokenReserve: sol / priceNative }, nUsd, supply, 'evm-pool', dex, pool), estimated: true };
 }
@@ -622,19 +629,22 @@ export async function evmCurve(chain: PriceChain, address: string, nUsd: number,
   const portal = FLAP.portal[chain];
   const [four, flap, ponsCurve, ponsFactory] = await Promise.all([
     chain === 'bsc' ? ethCall(chain, FOUR_MEME.manager, FOUR_MEME.tokenInfos + padAddress(a)).catch(() => null) : null,
-    portal ? ethCall(chain, portal, FLAP.getTokenV5 + padAddress(a)).catch(() => null) : null,
+    // V7: V5's fields, then the tax rate [12] and the DEX pool [13]
+    portal ? ethCall(chain, portal, FLAP.getTokenV7 + padAddress(a)).catch(() => null) : null,
     chain === 'robinhood' ? ethCall(chain, a, PONS.curve).catch(() => null) : null,
     chain === 'robinhood' ? ethCall(chain, a, PONS.launchFactory).catch(() => null) : null,
   ]);
   const fourState = fourMemeCurve(words(four), a);
   if (fourState) return curveReading(chain, fourState, 18, nUsd, supply, 'four-meme', FOUR_MEME.manager);
-  const flapState = flapCurve(words(flap));
+  const v7 = words(flap);
+  const flapState = flapCurve(v7);
+  const taxBps = v7.length > 12 && v7[12] < 10_000n ? Number(v7[12]) : 0; // flap.sh coins can tax buys and sells (seen: 10%)
+  const withTax = (r: Reading | null) => (r && taxBps ? { ...r, taxBps } : r);
   if (flapState?.status === 4 && portal) {
-    const v7 = words(await ethCall(chain, portal, FLAP.getTokenV7 + padAddress(a)).catch(() => null));
     const pool = v7.length > 13 ? asAddress(v7[13]) : null;
-    if (pool && !/^0x0{40}$/.test(pool)) return evmPool(chain, pool, a, nUsd, 'flap-dex', supply);
+    if (pool && !/^0x0{40}$/.test(pool)) return withTax(await evmPool(chain, pool, a, nUsd, 'flap-dex', supply));
   } else if (flapState && portal) {
-    return curveReading(chain, flapState, 18, nUsd, supply, 'flapsh', portal);
+    return withTax(await curveReading(chain, flapState, 18, nUsd, supply, 'flapsh', portal));
   }
   const curve = ponsCurve ? asAddress(words(ponsCurve)[0] ?? 0n) : null;
   const factory = ponsFactory ? asAddress(words(ponsFactory)[0] ?? 0n) : null;

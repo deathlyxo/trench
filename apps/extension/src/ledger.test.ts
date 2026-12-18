@@ -16,6 +16,17 @@ function trade(over: Partial<Trade>): Trade {
 describe('simulateFill', () => {
   const fee = CHAINS.bsc.baseFee + CHAINS.bsc.priority.fast;
 
+  it('charges a coin\'s own tax on what goes in, buys and sells alike (flap.sh: 10% seen)', () => {
+    const req = { chain: 'bsc' as const, speed: 'fast' as const, maxSlippageBps: 10_000, position: 0 };
+    const taxed = { ...POOL, taxBps: 1000 };
+    const buy = simulateFill(POOL, POOL, { ...req, side: 'buy', amount: 0.1 });
+    const buyTaxed = simulateFill(taxed, taxed, { ...req, side: 'buy', amount: 0.1 });
+    expect(buyTaxed.qtyDelta / buy.qtyDelta).toBeCloseTo(0.9, 3); // tiny trade: ~10% fewer tokens
+    const sell = simulateFill(POOL, POOL, { ...req, side: 'sell', amount: 1000, position: 1000 });
+    const sellTaxed = simulateFill(taxed, taxed, { ...req, side: 'sell', amount: 1000, position: 1000 });
+    expect((sellTaxed.cashDelta + sellTaxed.networkFee) / (sell.cashDelta + sell.networkFee)).toBeCloseTo(0.9, 6);
+  });
+
   it('buys at constant-product price with 1% fee and the chain network fee', () => {
     const r = simulateFill(POOL, POOL, { chain: 'bsc', side: 'buy', amount: 1, speed: 'fast', maxSlippageBps: 1500, position: 0 });
     expect(r.status).toBe('filled');

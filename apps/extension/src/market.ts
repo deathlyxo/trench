@@ -15,7 +15,7 @@ export type Market = {
   name: string;
   image: string;
   /** reserves to simulate against, in native coin (solReserve: the name fill.ts uses) and tokens */
-  pool: { solReserve: number; tokenReserve: number };
+  pool: { solReserve: number; tokenReserve: number; taxBps?: number };
   priceUsd: number;
   nativeUsd: number;
   /** true when reserves are estimated (bonding curve or fallback source), not read from the pool */
@@ -247,7 +247,7 @@ export function withLive(m: Market, now = Date.now()): Market {
   return {
     ...m,
     priceUsd: t.priceUsd,
-    pool: t.pool ?? { solReserve: m.pool.solReserve * s, tokenReserve: m.pool.tokenReserve / s },
+    pool: { ...m.pool, ...(t.pool ?? { solReserve: m.pool.solReserve * s, tokenReserve: m.pool.tokenReserve / s }) },
     context: { ...m.context, mcap_usd: t.mcapUsd, liq_usd: m.context.liq_usd == null ? null : m.context.liq_usd * s },
     updatedAt: t.ts,
     live: t.source,
@@ -352,7 +352,7 @@ export function withReading(m: Market | null, r: Reading | null): Market | null 
   const sol = r.reserves.solReserve;
   return {
     ...base,
-    pool: { solReserve: sol, tokenReserve: r.reserves.tokenReserve },
+    pool: { solReserve: sol, tokenReserve: r.reserves.tokenReserve, ...(r.taxBps ? { taxBps: r.taxBps } : {}) },
     priceUsd: r.priceUsd,
     nativeUsd: r.nativeUsd,
     estimated: r.estimated,

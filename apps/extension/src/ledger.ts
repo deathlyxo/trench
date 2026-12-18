@@ -31,7 +31,7 @@ export type Position = TokenMeta & {
   lastNativeUsd?: number;
   lastMcapUsd?: number;
   /** pool at last mark, for exit value */
-  lastPool?: { solReserve: number; tokenReserve: number };
+  lastPool?: { solReserve: number; tokenReserve: number; taxBps?: number };
 };
 
 export type Trade = TokenMeta & {
@@ -234,9 +234,12 @@ export function simulateFill(ref: Pool, live: Pool, req: FillRequest): FillResul
   if (!(req.amount > 0) || !(live.solReserve > 0 && live.tokenReserve > 0 && ref.solReserve > 0 && ref.tokenReserve > 0)) return none;
 
   const fee = req.side === 'buy' ? req.amount * PLATFORM_FEE : 0;
-  const amountIn = req.side === 'buy' ? req.amount - fee : req.amount;
-  const expected = swapOut(ref, req.side, amountIn, req.position);
-  const got = swapOut(live, req.side, amountIn, req.position);
+  // the coin's own tax (flap.sh: up to 10%) comes off what goes in: the coin on a buy, the proceeds on a sell
+  const keep = 1 - Math.min(0.99, (live.taxBps ?? 0) / 10_000);
+  const amountIn = req.side === 'buy' ? (req.amount - fee) * keep : req.amount;
+  const out = (p: Pool) => swapOut(p, req.side, amountIn, req.position) * (req.side === 'sell' ? keep : 1);
+  const expected = out(ref);
+  const got = out(live);
   const slippageBps = expected > 0 ? Math.round(((expected - got) / expected) * 10_000) : 0;
 
   if (req.side === 'buy' && req.position + got > live.tokenReserve * MAX_POOL_SHARE) {

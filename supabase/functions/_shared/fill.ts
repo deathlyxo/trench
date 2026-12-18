@@ -7,6 +7,8 @@ export type Pool = {
   /** tokens in the pool (UI units) */
   tokenReserve: number;
   decimals: number;
+  /** a launchpad's token tax on buys and sells, bps (flap.sh coins: up to 10%), taken off what goes in */
+  taxBps?: number;
 };
 
 export type Side = 'buy' | 'sell';

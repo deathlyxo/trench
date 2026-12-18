@@ -308,10 +308,12 @@ function renderToken(m: Market) {
   signed($('t-h1'), f.pct(m.context.chg_h1_pct), m.context.chg_h1_pct);
   $('t-age').textContent = f.age(m.context.age_s);
   const note = $('t-note');
-  note.hidden = !m.estimated;
-  note.textContent = m.source === 'geckoterminal'
-    ? 'Pool depth estimated from GeckoTerminal: fills are approximate.'
-    : 'Bonding-curve token: pool depth derived from the curve.';
+  const tax = m.pool.taxBps ?? 0;
+  note.hidden = !m.estimated && !tax;
+  note.textContent = [
+    m.estimated ? (m.source === 'geckoterminal' ? 'Pool depth estimated from GeckoTerminal: fills are approximate.' : 'Bonding-curve token: pool depth derived from the curve.') : '',
+    tax ? `This coin takes a ${tax / 100}% tax on every buy and sell: your fills pay it, as on chain.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 /** Rebuilds the parts of the trade box that change with side / mode / chain (not on every price tick). */
