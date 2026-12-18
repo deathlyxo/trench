@@ -25,6 +25,9 @@ export type Reading = {
   /** pool depth in native coin and tokens; estimated when only a USD liquidity figure was available */
   reserves: Reserves | null;
   estimated: boolean;
+  /** the pool holds under MIN_POOL_USD of the chain's coin (rugged or emptied): its spot price is leftover dust, so
+   * price and market cap are 0 (unknown); the reserves stay, so a fill or exit value is what selling into it returns */
+  drained?: boolean;
 };
 
 export const NETWORK: Record<PriceChain, { ds: string; gt: string; wrapped: string }> = {
@@ -41,6 +44,8 @@ const PUMP_SUPPLY = 1e9; // every pump.fun coin mints exactly 1B tokens
 /** Least SOL a pool named by the extension must hold: a tiny pool picked by the client could be pushed around. Pools
  * found on DexScreener or GeckoTerminal are read whatever their size: a drained pool's real state beats a stale listing. */
 export const MIN_POOL_SOL = 5;
+/** A pool holding less of the chain's coin than this, in USD, is drained (seen: OLLIE after its rug, 0.0000008 SOL). */
+export const MIN_POOL_USD = 100;
 /** A listed market cap below this is too rounded to give the supply (cent rounding: at most 0.005% off from $100). */
 const MIN_LISTED_MCAP = 100;
 
@@ -294,6 +299,7 @@ async function fromGecko(chain: PriceChain, address: string, nUsd: number, suppl
 export async function readPrice(chain: PriceChain, address: string, opts: { pairs?: unknown; pool?: string } = {}): Promise<Reading | null> {
   const key = `${chain}:${address}`;
   const r = await readFresh(chain, address, opts);
+  if (r && isDrained(r)) return drained(r); // never a stale listing instead
   if (r?.reserves && (r.source === 'pumpswap' || r.source === 'evm-pool')) {
     const known = { source: r.source, dex: r.dex, pair: r.pair, supply: r.mcapUsd / r.priceUsd };
     knownPools.delete(key); // newest last, so the oldest are the ones trimmed
@@ -308,8 +314,13 @@ export async function readPrice(chain: PriceChain, address: string, opts: { pair
   const again = k && nUsd > 0
     ? await (k.source === 'pumpswap' ? pumpSwap(k.pair, address, nUsd, k.supply, MIN_POOL_SOL) : evmPool(chain, k.pair, address, nUsd, k.dex, k.supply)).catch(() => null)
     : null;
-  return again ?? r;
+  return again && isDrained(again) ? drained(again) : again ?? r;
 }
+
+// Only reserves read from the chain: listed liquidity figures can be wildly wrong while the listed price is right.
+const isDrained = (r: Reading) =>
+  (r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool') && !!r.reserves && r.reserves.solReserve * r.nativeUsd < MIN_POOL_USD;
+const drained = (r: Reading): Reading => ({ ...r, mcapUsd: 0, priceUsd: 0, drained: true });
 
 /**
  * Pools read from the chain, per coin (`chain:address`), with the coin's supply. Tried again when DexScreener and

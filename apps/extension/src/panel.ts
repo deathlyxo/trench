@@ -296,7 +296,7 @@ function renderToken(m: Market) {
   chip.textContent = CHAINS[m.chain].short;
   $('t-site').textContent = SITE_NAMES[state.page?.site ?? ''] ?? '';
   $('t-copy').textContent = `${f.short(m.address)} ⧉`;
-  $('t-price').textContent = `MC ${f.usd(m.context.mcap_usd, 2)}`;
+  $('t-price').textContent = m.drained ? 'Pool emptied (rugged?)' : `MC ${f.usd(m.context.mcap_usd, 2)}`;
   // LIVE = market cap streamed from the blockchain, or from the site's own chart in the last 10 s; else the API
   const live = m.live === 'chain' || (m.live === 'chart' && Date.now() - m.updatedAt < 10_000);
   $('t-live').hidden = !live;

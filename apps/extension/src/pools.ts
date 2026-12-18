@@ -6,6 +6,7 @@
 import type { Market, Tick } from './market.ts';
 
 import type { Reserves } from '../../../supabase/functions/_shared/solana.ts';
+import { MIN_POOL_USD } from '../../../supabase/functions/_shared/price.ts';
 export {
   PUMP_PROGRAM, base58, decodePumpCurve, decodePumpSwapPool, fromBase58, fromBase64, isOnCurve, programAddress, pumpCurveAddress, pumpSwapReserves,
   type PumpSwapPool, type Reserves, type VaultAmount,
@@ -29,6 +30,7 @@ export const decodeUint = (hex: string) => Number(BigInt(hex));
 export function tickFromReserves(r: Reserves, api: Pick<Market, 'priceUsd' | 'nativeUsd' | 'context'>, now = Date.now()): Tick | null {
   const mcap = api.context.mcap_usd ?? 0;
   if (!(api.priceUsd > 0) || !(mcap > 0) || !(api.nativeUsd > 0)) return null;
+  if (r.solReserve * api.nativeUsd < MIN_POOL_USD) return null; // drained: its price is dust; the next read marks it
   const priceUsd = (r.solReserve / r.tokenReserve) * api.nativeUsd;
   if (!(priceUsd > 0)) return null;
   return { mcapUsd: priceUsd * (mcap / api.priceUsd), priceUsd, ts: now, source: 'chain', pool: r };

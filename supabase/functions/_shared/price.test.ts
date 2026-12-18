@@ -27,6 +27,30 @@ const pair = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+/** DexScreener lists nothing; GeckoTerminal names `pool` (or refuses); the chain answers for a v2 pool holding
+ * `tokens` of the coin against `eth` ETH, with 1B supply and 18 decimals. */
+function serveChainPool(coin: string, pool: string, tokens: bigint, eth: bigint, gecko: () => boolean = () => true) {
+  const word = (v: bigint) => '0x' + v.toString(16).padStart(64, '0');
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (u.includes(`/tokens/v1/robinhood/${WETH_RH}`)) return json([{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]);
+    if (u.includes('dexscreener')) return json([]); // DexScreener doesn't list it (like OLLIE's PumpSwap pool)
+    if (u.includes('geckoterminal')) {
+      return gecko()
+        ? json({ data: [{ relationships: { base_token: { data: { id: `robinhood_${coin}` } }, dex: { data: { id: 'uniswap' } } }, attributes: { address: pool, base_token_price_usd: '0.002', reserve_in_usd: '400000', fdv_usd: '2000000', volume_usd: { h24: '1' } } }] })
+        : json({ status: 429 }, 429);
+    }
+    const { params } = JSON.parse(String(init?.body));
+    const { to, data } = params[0] as { to: string; data: string };
+    const answer: Record<string, string> = {
+      '0x0dfe1681': word(BigInt(coin)), '0xd21220a7': word(BigInt(WETH_RH)), '0x313ce567': word(18n),
+      '0x18160ddd': word(10n ** 27n), '0x0902f1ac': word(tokens) + word(eth).slice(2),
+    };
+    return json({ result: to.toLowerCase() === pool || data !== '0x0902f1ac' ? answer[data] : null });
+  });
+}
+
 describe('readPrice', () => {
   it('uses DexScreener when its price matches the reserves', async () => {
     serve([pair({})]);
@@ -73,27 +97,8 @@ describe('readPrice', () => {
   it('keeps pricing a coin from its remembered pool once GeckoTerminal refuses to name it', async () => {
     const coin = '0x5190000000000000000000000000000000000002';
     const pool = '0x5190000000000000000000000000000000000003';
-    const word = (v: bigint) => '0x' + v.toString(16).padStart(64, '0');
     let geckoUp = true;
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      const u = String(url);
-      const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
-      if (u.includes(`/tokens/v1/robinhood/${WETH_RH}`)) return json([{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]);
-      if (u.includes('dexscreener')) return json([]); // DexScreener doesn't list it (like OLLIE's PumpSwap pool)
-      if (u.includes('geckoterminal')) {
-        return geckoUp
-          ? json({ data: [{ relationships: { base_token: { data: { id: `robinhood_${coin}` } }, dex: { data: { id: 'uniswap' } } }, attributes: { address: pool, base_token_price_usd: '0.002', reserve_in_usd: '400000', fdv_usd: '2000000', volume_usd: { h24: '1' } } }] })
-          : json({ status: 429 }, 429);
-      }
-      // the chain: a v2 pool holding 100M coins against 100 ETH, 1B supply, 18 decimals
-      const { params } = JSON.parse(String(init?.body));
-      const { to, data } = params[0] as { to: string; data: string };
-      const answer: Record<string, string> = {
-        '0x0dfe1681': word(BigInt(coin)), '0xd21220a7': word(BigInt(WETH_RH)), '0x313ce567': word(18n),
-        '0x18160ddd': word(10n ** 27n), '0x0902f1ac': word(10n ** 26n) + word(10n ** 20n).slice(2),
-      };
-      return json({ result: to.toLowerCase() === pool || data !== '0x0902f1ac' ? answer[data] : null });
-    });
+    serveChainPool(coin, pool, 10n ** 26n, 10n ** 20n, () => geckoUp); // 100M coins against 100 ETH
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       expect((await readPrice('robinhood', coin))!.source).toBe('evm-pool');
@@ -106,5 +111,18 @@ describe('readPrice', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('gives no price for a drained pool, but keeps its reserves for fills', async () => {
+    // live case (OLLIE after its rug): 0.0000008 SOL left against 7.6 tokens read as a "$6K" market cap
+    const coin = '0x5190000000000000000000000000000000000004';
+    const pool = '0x5190000000000000000000000000000000000005';
+    serveChainPool(coin, pool, 10n * 10n ** 18n, 10n ** 13n); // 10 coins against 0.00001 ETH ($0.02)
+    const r = (await readPrice('robinhood', coin))!;
+    expect(r.source).toBe('evm-pool');
+    expect(r.drained).toBe(true);
+    expect(r.mcapUsd).toBe(0);
+    expect(r.priceUsd).toBe(0);
+    expect(r.reserves).toEqual({ solReserve: 0.00001, tokenReserve: 10 });
   });
 });

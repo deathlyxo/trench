@@ -24,6 +24,8 @@ export type Market = {
   context: MarketContext;
   /** when the price was last updated (API fetch or live chart tick) */
   updatedAt: number;
+  /** the pool was emptied (rugged): no price or market cap (0 / null), but fills still sell into what is left */
+  drained?: boolean;
   /** set when the price comes from a live feed rather than the API: the chain itself, or the site's chart */
   live?: 'chain' | 'chart';
   /** DexScreener pool labels (e.g. v2, v3), used to pick how to stream the pool */
@@ -354,10 +356,11 @@ export function withReading(m: Market | null, r: Reading | null): Market | null 
     priceUsd: r.priceUsd,
     nativeUsd: r.nativeUsd,
     estimated: r.estimated,
+    drained: r.drained,
     source: r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool' ? 'chain' : r.source,
     context: {
       ...base.context,
-      mcap_usd: r.mcapUsd,
+      mcap_usd: r.drained ? null : r.mcapUsd,
       // on a pump.fun curve only the real SOL counts as liquidity (the 30 virtual SOL is not there to sell into)
       // from the reading's own reserves (listed liquidity figures can be wildly wrong)
       liq_usd: r.dex === 'pumpfun' ? Math.max(0, 2 * (sol - PUMP_VIRTUAL_SOL) * r.nativeUsd) : 2 * sol * r.nativeUsd,
