@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyTick, marketFromGecko, marketFromPairs, tokenFromPair, withLive } from './market.ts';
+import { withReading } from './market.ts';
 
 const NOW = 1_800_000_000_000;
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
@@ -134,3 +135,19 @@ describe('DexScreener prices off by a decimals factor', () => {
     expect(m.context.mcap_usd).toBeCloseTo(1.2e-6 * 56 * 1e9, 0);
   });
 });
+
+describe('withReading', () => {
+  it('builds an unlisted coin\'s market on its own chain and address, never Solana\'s', () => {
+    // live case: a fresh flap.sh coin on RH (no listing yet) showed as a SOL coin and set SOL's price to ETH's
+    const reading = { mcapUsd: 3245, priceUsd: 3.245e-6, nativeUsd: 1451, source: 'chain-pool' as const, dex: 'flapsh', pair: '0xportal',
+      reserves: { solReserve: 2.4755, tokenReserve: 1.107e9 }, estimated: false, taxBps: 900 };
+    const m = withReading(null, reading, 'robinhood', '0xda778d60cc2411f74bc2b0bf64ec651d9e707777', { name: 'Aid', symbol: 'AID' })!;
+    expect(m.chain).toBe('robinhood');
+    expect(m.address).toBe('0xda778d60cc2411f74bc2b0bf64ec651d9e707777');
+    expect(m.symbol).toBe('AID');
+    expect(m.nativeUsd).toBe(1451);
+    expect(m.context.mcap_usd).toBe(3245);
+    expect(m.pool.taxBps).toBe(900);
+  });
+});
+

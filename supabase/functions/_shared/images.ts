@@ -57,9 +57,9 @@ async function mintMetadata(address: string): Promise<string> {
 
 const METAPLEX = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s';
 
-/** Solana: the coin's Metaplex metadata account (classic SPL coins: Meteora, Raydium LaunchLab, older pump.fun) → its
- * JSON's image. Layout: key u8, update authority, mint, then name, symbol and uri as u32-length strings. */
-async function metaplex(address: string): Promise<string> {
+/** Solana: the coin's Metaplex metadata account (classic SPL coins: Meteora, Raydium LaunchLab, older pump.fun): name,
+ * symbol and the uri of its JSON. Layout: key u8, update authority, mint, then three u32-length strings. */
+async function metaplexRecord(address: string): Promise<{ name: string; symbol: string; uri: string } | null> {
   const pda = await programAddress([new TextEncoder().encode('metadata'), fromBase58(METAPLEX), fromBase58(address)], METAPLEX);
   const info = await json(RPC.solana, {
     method: 'POST',
@@ -67,7 +67,7 @@ async function metaplex(address: string): Promise<string> {
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [pda, { encoding: 'base64' }] }),
   });
   const b = info?.result?.value?.data?.[0] ? fromBase64(info.result.value.data[0]) : null;
-  if (!b || b.length < 70) return '';
+  if (!b || b.length < 70) return null;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let o = 65;
   const str = () => {
@@ -77,9 +77,11 @@ async function metaplex(address: string): Promise<string> {
     o += 4 + len;
     return v;
   };
-  str(); // name
-  str(); // symbol
-  const uri = httpsOnly(str());
+  return { name: str(), symbol: str(), uri: str() };
+}
+
+async function metaplex(address: string): Promise<string> {
+  const uri = httpsOnly((await metaplexRecord(address))?.uri);
   return uri ? httpsOnly((await json(uri))?.image) : '';
 }
 
@@ -162,6 +164,27 @@ async function lookup(chain: Chain, address: string): Promise<string> {
     : chain === 'bsc' ? [fourMeme(address), onChain(chain, address), dexscreener(chain, address)]
     : [onChain(chain, address), lift(address), dexscreener(chain, address)];
   return (await first(sources)) || gecko(chain, address);
+}
+
+/**
+ * A coin's name and symbol from the chain, for coins no listing knows yet: Token-2022 metadata or Metaplex on Solana,
+ * name() and symbol() on BSC / RH. Empty strings when the chain has none.
+ */
+export async function tokenNames(chain: Chain, address: string): Promise<{ name: string; symbol: string }> {
+  if (chain !== 'solana') {
+    const [name, symbol] = await Promise.all(['0x06fdde03', '0x95d89b41'].map((sel) => ethCallString(chain, address, sel).catch(() => '')));
+    return { name, symbol };
+  }
+  const info = await json(RPC.solana, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [address, { encoding: 'jsonParsed' }] }),
+  }).catch(() => null);
+  const ext = info?.result?.value?.data?.parsed?.info?.extensions;
+  const meta = Array.isArray(ext) ? ext.find((e) => e?.extension === 'tokenMetadata')?.state : null;
+  if (meta?.symbol || meta?.name) return { name: String(meta.name ?? ''), symbol: String(meta.symbol ?? '') };
+  const m = await metaplexRecord(address).catch(() => null);
+  return { name: m?.name ?? '', symbol: m?.symbol ?? '' };
 }
 
 const pending = new Map<string, Promise<string>>();

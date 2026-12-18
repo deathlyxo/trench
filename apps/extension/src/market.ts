@@ -5,6 +5,7 @@ import type { MarketContext } from '../../../supabase/functions/_shared/market.t
 import { CHAINS, normAddress } from './chains.ts';
 import { PUMP_PROGRAM, decodePumpCurve, fromBase64, pumpCurveAddress } from './pools.ts';
 import { pumpCurveQuote } from '../../../supabase/functions/_shared/solana.ts';
+import { tokenNames } from '../../../supabase/functions/_shared/images.ts';
 import { knownPools, nativeUsd as sharedNativeUsd, readPrice as sharedReadPrice, type KnownPool, type Reading } from '../../../supabase/functions/_shared/price.ts';
 
 export type Market = {
@@ -345,10 +346,17 @@ function bareFromPairs(chain: Chain, pairs: unknown, want: string, now = Date.no
   };
 }
 
-/** Price, market cap, pool depth and the pool to stream: from the shared reading. No reading, no tradable pool. */
-export function withReading(m: Market | null, r: Reading | null): Market | null {
+/**
+ * Price, market cap, pool depth and the pool to stream: from the shared reading. No reading, no tradable pool. `m` is null
+ * for a coin no listing knows yet (a fresh launchpad curve): then its chain, address and on-chain names make the market.
+ */
+export function withReading(m: Market | null, r: Reading | null, chain: Chain, address: string, names?: { name: string; symbol: string }): Market | null {
   if (!r?.reserves) return m && m.priceUsd > 0 && m.pool.solReserve > 0 ? m : null;
-  const base = m ?? { chain: 'solana', address: '', symbol: '', name: '', image: '', labels: [], updatedAt: Date.now(), context: {} as Market['context'] } as unknown as Market;
+  const base = m ?? ({
+    chain, address, symbol: text(names?.symbol, 32), name: text(names?.name, 64), image: '', labels: [], updatedAt: Date.now(),
+    pool: { solReserve: 0, tokenReserve: 0 }, priceUsd: 0, nativeUsd: 0, estimated: false, source: 'chain',
+    context: { mcap_usd: null, liq_usd: null, age_s: null, chg_m5_pct: null, chg_h1_pct: null, buys_m5: null, sells_m5: null, vol_h1_usd: null, dex: '', pair: '' },
+  } as Market);
   const sol = r.reserves.solReserve;
   return {
     ...base,
@@ -427,7 +435,7 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
   let market = marketFromPairs(chain, pairs, token, nUsd) ?? bareFromPairs(chain, pairs, want);
   if (!market && chain === 'solana') market = await marketFromPumpCurve(want, nUsd).catch(() => null);
   if (!market) market = await geckoMarket(chain, token, key);
-  market = withReading(market, reading);
+  market = withReading(market, reading, chain, want, market ? undefined : await tokenNames(chain, want).catch(() => undefined));
   marketCache.set(key, { at: Date.now(), market });
   return market && withLive(market);
 }
@@ -446,7 +454,8 @@ export async function fetchMarkets(items: { chain: Chain; address: string }[]): 
         await Promise.all(chunk.map(async (a) => {
           const mine = (Array.isArray(pairs) ? pairs : []).filter((p: DexPair) => normAddress(chain, p?.baseToken?.address ?? '') === a);
           const reading = await readPrice(chain, a, { pairs: mine }).catch(() => null);
-          const m = withReading(marketFromPairs(chain, mine, a, nUsd) ?? bareFromPairs(chain, mine, a), reading);
+          const listed = marketFromPairs(chain, mine, a, nUsd) ?? bareFromPairs(chain, mine, a);
+          const m = withReading(listed, reading, chain, a, listed ? undefined : await tokenNames(chain, a).catch(() => undefined));
           if (m) {
             out.set(`${chain}:${a}`, withLive(m));
             marketCache.set(`${chain}:${a}`, { at: Date.now(), market: m });

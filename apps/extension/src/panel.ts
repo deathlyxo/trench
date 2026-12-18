@@ -207,8 +207,13 @@ async function renderSafety(m: Market) {
     $('safety-grid').replaceChildren(el('span', 'muted small', 'Loading…'));
     $('safety-note').textContent = '';
   }
-  const stats = await tokenSafety(m.chain, m.address, [m.context.pair]);
+  const fetched = await tokenSafety(m.chain, m.address, [m.context.pair]);
   if ($('safety').dataset.key !== key || !state.market) return; // switched or closed the coin meanwhile
+  // a launchpad's own tax (flap.sh, read from its portal) is invisible to GoPlus / RugCheck: the chain's figure wins
+  const tax = (state.market.pool.taxBps ?? 0) / 100;
+  const stats = tax
+    ? fetched.map((s) => (s.label === 'Tax' ? { ...s, value: `${tax}%`, health: tax > 5 ? ('bad' as const) : ('good' as const), title: 'Taken by the launchpad on every buy and sell' } : s))
+    : fetched;
   $('safety-grid').replaceChildren(
     ...(stats.length
       ? stats.map((s) => {
