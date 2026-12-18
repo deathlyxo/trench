@@ -151,7 +151,7 @@ html.side-anim { transition: --side 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .side-toggle svg { flex: none; }
 .side-toggle-arrow { transform-origin: 13px 10px; transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .side > * { flex: none; }
-.side-hello { max-height: 320px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s, border-color 0.32s; overflow: hidden; }
+.side-hello { max-height: 320px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s, border-color 0.32s; overflow: clip; overflow-clip-margin: 48px; }
 .side-title { max-height: 30px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s; overflow: hidden; }
 @media (min-width: 961px) {
   /* icons only: words fade out, the welcome and group titles fold away so the icons glide up */
