@@ -93,7 +93,6 @@ Realtime for your own trades, 15 s polling otherwise).
 
 ## Open items
 
-- **Redeploy `record-trade`** so the server's check uses the supply fix (18 Dec 2026): `npx.cmd --yes supabase@3.6.0 functions deploy record-trade --use-api --yes`.
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
 - Not available from free sources: Phishing, Pro traders; BSC/RH bundlers/snipers (Solana only for now).
