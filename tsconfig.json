@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node", "chrome"]
   },
-  "include": ["packages/*/src/**/*.ts", "apps/extension/src/**/*.ts", "supabase/functions/_shared/**/*.ts", "supabase/tests/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts", "apps/extension/src/**/*.ts", "supabase/functions/_shared/**/*.ts", "supabase/tests/**/*.ts", "scripts/**/*.ts"]
 }

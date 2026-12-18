@@ -102,6 +102,12 @@ function first(sources: Promise<string>[]): Promise<string> {
   });
 }
 
+/** Robinhood Chain: lift.fun's own coin record (its coins keep no picture on chain). */
+async function lift(address: string): Promise<string> {
+  const d = await json(`https://api.lift.fun/api/v1/tokens/${address}?chain=robinhood`);
+  return httpsOnly(d?.image_url ?? d?.data?.image_url);
+}
+
 /** BSC: four.meme's own coin record (its fresh coins have no picture on DexScreener or GeckoTerminal yet). */
 async function fourMeme(address: string): Promise<string> {
   const d = await json(`https://four.meme/meme-api/v1/private/token/get/v2?address=${address}`);
@@ -128,14 +134,15 @@ async function ethCallString(chain: Chain, to: string, selector: string): Promis
   return typeof d?.result === 'string' ? abiString(d.result) : '';
 }
 
-/** Launchpad coins that keep their picture in the contract: logo() (Pons and others on RH), tokenURI()/metaURI() → JSON (flap.sh on BSC). */
+/** Launchpad coins that keep their picture in the contract: logo() (Pons on RH), imageURI() (Rialto on RH),
+ * tokenURI()/metaURI() → JSON (flap.sh). */
 async function onChain(chain: Chain, address: string): Promise<string> {
   if (chain === 'solana') return '';
-  // logo(), tokenURI() (older flap.sh), metaURI() (newer flap.sh, a bare IPFS id), asked at once
-  const [logoRaw, tokenUri, metaUri] = await Promise.all(
-    ['0xfb7f21eb', '0x3c130d90', '0x67605787'].map((sel) => ethCallString(chain, address, sel).catch(() => '')),
+  // logo(), imageURI(), tokenURI() (older flap.sh), metaURI() (newer flap.sh, a bare IPFS id), asked at once
+  const [logoRaw, imageUri, tokenUri, metaUri] = await Promise.all(
+    ['0xfb7f21eb', '0x135d088d', '0x3c130d90', '0x67605787'].map((sel) => ethCallString(chain, address, sel).catch(() => '')),
   );
-  const logo = httpsOnly(logoRaw);
+  const logo = httpsOnly(logoRaw) || httpsOnly(imageUri);
   if (logo) return logo;
   const uri = tokenUri || metaUri;
   const m = /^data:application\/json;base64,(.+)$/.exec(uri);
@@ -153,7 +160,7 @@ async function lookup(chain: Chain, address: string): Promise<string> {
   const sources =
     chain === 'solana' ? [jupiter(address), mintMetadata(address), metaplex(address), dexscreener(chain, address)]
     : chain === 'bsc' ? [fourMeme(address), onChain(chain, address), dexscreener(chain, address)]
-    : [onChain(chain, address), dexscreener(chain, address)];
+    : [onChain(chain, address), lift(address), dexscreener(chain, address)];
   return (await first(sources)) || gecko(chain, address);
 }
 

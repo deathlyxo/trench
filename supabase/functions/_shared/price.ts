@@ -10,7 +10,13 @@
 //   then GeckoTerminal: the pool with the most trading (its listed liquidity can be wildly wrong); a PumpSwap pool
 //        found there is read from the chain too. Asked about a coin at most every 15 s (~30 calls a minute allowed).
 // Plain fetch and JSON only: runs in the browser extension and in Deno Edge Functions.
-import { PUMP_PROGRAM, decodePumpCurve, decodePumpSwapPool, fromBase64, pumpCurveAddress, pumpCurveQuote, pumpSwapReserves, u64, type Reserves } from './solana.ts';
+import {
+  CPMM_PROGRAM, DAMM_V2_CONFIGS, DAMM_V2_PROGRAM, DBC_PROGRAM, LAUNCHLAB_PROGRAM, PUMPSWAP_PROGRAM, PUMP_PROGRAM, dbcReserves,
+  decodeCpmm, decodeDammV2, decodeDbcConfig, decodeDbcPool, decodeLaunchLab, decodePumpCurve, decodePumpSwapPool, fromBase58,
+  fromBase64, mintsDescending, programAddress, pumpCurveAddress, pumpCurveQuote, pumpSwapReserves, sqrtReserves, u64,
+  type DbcConfig, type Reserves,
+} from './solana.ts';
+import { FLAP, FOUR_MEME, PONS, UNISWAP_V4, asAddress, flapCurve, fourMemeCurve, padAddress, v4Reserves, words, type CurveState } from './evm-curves.ts';
 
 export type PriceChain = 'solana' | 'bsc' | 'robinhood';
 
@@ -18,7 +24,8 @@ export type Reading = {
   mcapUsd: number;
   priceUsd: number;
   nativeUsd: number;
-  source: 'pump-curve' | 'pumpswap' | 'evm-pool' | 'dexscreener' | 'geckoterminal';
+  /** chain-pool: a launchpad curve or DEX pool read from the chain (Meteora, Raydium, four.meme, flap.sh, Pons, Uniswap v4) */
+  source: 'pump-curve' | 'pumpswap' | 'evm-pool' | 'chain-pool' | 'dexscreener' | 'geckoterminal';
   /** the pool the reading came from (the extension streams it; the server can be told to read it) */
   dex: string;
   pair: string;
@@ -44,8 +51,9 @@ const PUMP_SUPPLY = 1e9; // every pump.fun coin mints exactly 1B tokens
 /** Least SOL a pool named by the extension must hold: a tiny pool picked by the client could be pushed around. Pools
  * found on DexScreener or GeckoTerminal are read whatever their size: a drained pool's real state beats a stale listing. */
 export const MIN_POOL_SOL = 5;
-/** A pool holding less of the chain's coin than this, in USD, is drained (seen: OLLIE after its rug, 0.0000008 SOL). */
-export const MIN_POOL_USD = 100;
+/** A pool holding less of the chain's coin than this, in USD, is drained (seen: OLLIE after its rug, 0.0000008 SOL; a live
+ * $450 coin's pool held $65, so the line sits well below that). */
+export const MIN_POOL_USD = 10;
 /** A listed market cap below this is too rounded to give the supply (cent rounding: at most 0.005% off from $100). */
 const MIN_LISTED_MCAP = 100;
 
@@ -58,13 +66,21 @@ async function getJson(url: string, init?: RequestInit): Promise<any> {
   return r.json();
 }
 
+/** A free RPC refuses or drops calls under load (seen: many coins priced at once): one retry after a short pause. */
+async function rpcJson(url: string, body: unknown): Promise<any> {
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  try {
+    const d = await getJson(url, init);
+    if (d?.error && /limit|busy|timeout|429|too many/i.test(String(d.error.message ?? ''))) throw new Error('rpc busy');
+    return d;
+  } catch {
+    await new Promise((r) => setTimeout(r, 300 + Math.random() * 400));
+    return getJson(url, init);
+  }
+}
+
 async function solanaRpc(method: string, params: unknown[]): Promise<any> {
-  const d = await getJson(SOLANA_RPC, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
-  return d?.result;
+  return (await rpcJson(SOLANA_RPC, { jsonrpc: '2.0', id: 1, method, params }))?.result;
 }
 
 const nativeCache = new Map<PriceChain, { at: number; usd: number }>();
@@ -124,13 +140,26 @@ async function mintDecimals(mint: string): Promise<number> {
 }
 
 const usdCache = new Map<string, { at: number; usd: number }>();
-/** A Solana token's USD price from its deepest DexScreener pair (the quote token of a non-SOL curve). Cached 60 s. */
+/**
+ * A Solana token's USD price (the quote token of a non-SOL curve or pool) from its deepest DexScreener pair, else from
+ * our own reading of it (seen: a pump.fun curve quoted in another pump.fun coin DexScreener doesn't list). Cached 60 s.
+ */
+const valuing = new Set<string>();
 async function tokenUsd(mint: string): Promise<number> {
   const hit = usdCache.get(mint);
   if (hit && Date.now() - hit.at < 60_000) return hit.usd;
   const pairs = await getJson(`https://api.dexscreener.com/tokens/v1/solana/${mint}`).catch(() => []);
   const best = (Array.isArray(pairs) ? pairs : []).filter((p: any) => p.baseToken?.address === mint).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
-  const usd = n(best?.priceUsd);
+  let usd = n(best?.priceUsd);
+  // quote coins can chain (a coin quoted in a coin quoted in a third): follow up to 3, never in a circle
+  if (!usd && !valuing.has(mint) && valuing.size < 3) {
+    valuing.add(mint);
+    try {
+      usd = n((await readFresh('solana', mint, { pairs }).catch(() => null))?.priceUsd);
+    } finally {
+      valuing.delete(mint);
+    }
+  }
   if (usd > 0) usdCache.set(mint, { at: Date.now(), usd });
   return usd || hit?.usd || 0;
 }
@@ -151,11 +180,7 @@ export async function pumpSwap(pool: string, address: string, nUsd: number, supp
 }
 
 async function ethCall(chain: PriceChain, to: string, data: string): Promise<string | null> {
-  const d = await getJson(EVM_RPC[chain]!, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] }),
-  });
+  const d = await rpcJson(EVM_RPC[chain]!, { jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] });
   return typeof d?.result === 'string' && d.result.length > 2 ? d.result : null; // a revert (wrong pool type) is an error
 }
 const word = (hex: string, i: number) => BigInt('0x' + (hex.slice(2 + 64 * i, 2 + 64 * (i + 1)) || '0'));
@@ -302,8 +327,8 @@ async function fromGecko(chain: PriceChain, address: string, nUsd: number, suppl
   const priceNative = n(a.base_token_price_native_currency);
   const usd = nUsd > 0 ? nUsd : priceUsd > 0 && priceNative > 0 ? priceUsd / priceNative : 0;
   const coinSupply = supply ?? (priceUsd > 0 && n(a.fdv_usd) > 0 ? n(a.fdv_usd) / priceUsd : PUMP_SUPPLY);
-  if (chain === 'solana' && dex === 'pumpswap' && usd > 0) {
-    const live = await pumpSwap(String(a.address), address, usd, coinSupply).catch(() => null);
+  if (chain === 'solana' && usd > 0) {
+    const live = await solanaPool(String(a.address), address, usd, coinSupply).catch(() => null);
     if (live) return live;
   }
   if (chain !== 'solana' && usd > 0) {
@@ -328,7 +353,7 @@ export async function readPrice(chain: PriceChain, address: string, opts: { pair
   const key = `${chain}:${address}`;
   const r = await readFresh(chain, address, opts);
   if (r && isDrained(r)) return drained(r); // never a stale listing instead
-  if (r?.reserves && (r.source === 'pumpswap' || r.source === 'evm-pool')) {
+  if (r?.reserves && (r.source === 'pumpswap' || r.source === 'evm-pool' || r.source === 'chain-pool')) {
     const known = { source: r.source, dex: r.dex, pair: r.pair, supply: r.mcapUsd / r.priceUsd };
     knownPools.delete(key); // newest last, so the oldest are the ones trimmed
     knownPools.set(key, known);
@@ -339,16 +364,22 @@ export async function readPrice(chain: PriceChain, address: string, opts: { pair
   // no pool named this time (GeckoTerminal refuses past ~30 calls a minute): read the one found before
   const k = knownPools.get(key);
   const nUsd = k ? await nativeUsd(chain) : 0;
-  const again = k && nUsd > 0
-    ? await (k.source === 'pumpswap' ? pumpSwap(k.pair, address, nUsd, k.supply, MIN_POOL_SOL) : evmPool(chain, k.pair, address, nUsd, k.dex, k.supply)).catch(() => null)
-    : null;
+  const again = k && nUsd > 0 ? await rereadKnown(chain, address, k, nUsd).catch(() => null) : null;
   return again && isDrained(again) ? drained(again) : again ?? r;
+}
+
+/** A remembered pool read again from the chain. */
+function rereadKnown(chain: PriceChain, address: string, k: KnownPool, nUsd: number): Promise<Reading | null> {
+  if (k.source === 'pumpswap') return pumpSwap(k.pair, address, nUsd, k.supply, MIN_POOL_SOL);
+  if (k.source === 'evm-pool') return evmPool(chain, k.pair, address, nUsd, k.dex, k.supply);
+  if (chain === 'solana') return solanaPool(k.pair, address, nUsd, k.supply, MIN_POOL_SOL);
+  return /^0x[0-9a-fA-F]{64}$/.test(k.pair) ? v4Pool(chain, k.pair, address, nUsd, k.supply) : evmCurve(chain, address, nUsd, k.supply);
 }
 
 // Only exact reserves read from the chain: listed liquidity figures can be wildly wrong while the listed price is right,
 // and a v3/v4 pool's coin balance is only an estimate of its depth (seen: a live Uniswap v3 pool holding $45 of ETH).
 const isDrained = (r: Reading) =>
-  (r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool') && !r.estimated && !!r.reserves &&
+  (r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool' || r.source === 'chain-pool') && !r.estimated && !!r.reserves &&
   r.reserves.solReserve * r.nativeUsd < MIN_POOL_USD;
 const drained = (r: Reading): Reading => ({ ...r, mcapUsd: 0, priceUsd: 0, drained: true });
 
@@ -356,7 +387,7 @@ const drained = (r: Reading): Reading => ({ ...r, mcapUsd: 0, priceUsd: 0, drain
  * Pools read from the chain, per coin (`chain:address`), with the coin's supply. Tried again when DexScreener and
  * GeckoTerminal can't name a pool, so a coin that priced once keeps pricing. The extension keeps it across restarts.
  */
-export type KnownPool = { source: 'pumpswap' | 'evm-pool'; dex: string; pair: string; supply: number };
+export type KnownPool = { source: 'pumpswap' | 'evm-pool' | 'chain-pool'; dex: string; pair: string; supply: number };
 export const knownPools = new Map<string, KnownPool>();
 const MAX_KNOWN_POOLS = 1000;
 
@@ -373,23 +404,280 @@ async function readFresh(chain: PriceChain, address: string, opts: { pairs?: unk
   // not from a dead listing, which DexScreener rounds to the cent ($0.02544 shown as $0.03: OLLIE 18% high).
   const listed = mine.find((p: any) => n(p.marketCap ?? p.fdv) >= MIN_LISTED_MCAP && n(p.priceUsd) > 0);
   const supply = (await chainSupply(chain, address).catch(() => null)) ?? (listed ? n(listed.marketCap ?? listed.fdv) / n(listed.priceUsd) : null);
+  const coinSupply = supply ?? PUMP_SUPPLY;
+  const known = knownPools.get(`${chain}:${address}`);
   if (chain === 'solana' && nUsd > 0) {
-    const ps = mine.filter((p: any) => p.dexId === 'pumpswap').sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
-    if (ps?.pairAddress) {
-      const listed = await pumpSwap(ps.pairAddress, address, nUsd, supply ?? PUMP_SUPPLY).catch(() => null);
-      if (listed) return listed;
+    // Raydium LaunchLab (bonk.fun): its curve's address comes from the mint alone
+    const launchLab = await launchLabCurve(address, nUsd, coinSupply).catch(() => null);
+    if (launchLab) return launchLab;
+    // every listed pool we can decode, deepest first (a dead Meteora curve listing leads to its DAMM v2 pool)
+    const listedPools = mine.slice().sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd)).map((p: any) => String(p.pairAddress ?? ''));
+    for (const pool of [...new Set(listedPools)].filter(Boolean).slice(0, 3)) {
+      const r = await solanaPool(pool, address, nUsd, coinSupply).catch(() => null);
+      if (r) return r;
     }
-    if (opts.pool && opts.pool !== ps?.pairAddress) {
-      const named = await pumpSwap(opts.pool, address, nUsd, supply ?? PUMP_SUPPLY, MIN_POOL_SOL).catch(() => null);
-      if (named) return named;
+    for (const pool of [opts.pool, known?.pair]) {
+      if (!pool || listedPools.includes(pool)) continue;
+      const r = await solanaPool(pool, address, nUsd, known?.pair === pool ? known.supply : coinSupply, MIN_POOL_SOL).catch(() => null);
+      if (r) return r;
     }
   }
   if (chain !== 'solana' && nUsd > 0) {
+    // a launchpad curve (four.meme, flap.sh, Pons), or the DEX pool it graduated to
+    const curve = await evmCurve(chain, address, nUsd, coinSupply).catch(() => null);
+    if (curve) return curve;
+    // Uniswap v4 pools: DexScreener's pair address is the pool id (32 bytes)
+    const v4 = mine.filter((p: any) => /^0x[0-9a-fA-F]{64}$/.test(p.pairAddress ?? '')).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+    const poolId = v4?.pairAddress ?? (known && /^0x[0-9a-fA-F]{64}$/.test(known.pair) ? known.pair : null) ?? (chain === 'robinhood' && !mine.length ? await liftPool(address).catch(() => null) : null);
+    if (poolId) {
+      const r = await v4Pool(chain, poolId, address, nUsd, coinSupply).catch(() => null);
+      if (r) return r;
+    }
     const native = mine
       .filter((p: any) => same(chain, p.quoteToken?.address ?? '', NETWORK[chain].wrapped) && EVM_ADDRESS.test(p.pairAddress ?? '') && n(p.liquidity?.usd) > 0)
       .sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
     const live = native ? await evmPool(chain, native.pairAddress, address, nUsd, String(native.dexId ?? ''), supply).catch(() => null) : null;
     if (live) return live;
   }
-  return fromPairs(chain, mine, nUsd, supply) ?? (await fromGecko(chain, address, nUsd, supply)) ?? activeWithoutDepth(mine, nUsd, supply);
+  const listedOrGecko = fromPairs(chain, mine, nUsd, supply) ?? (await fromGecko(chain, address, nUsd, supply));
+  if (listedOrGecko && !listedOrGecko.estimated) return listedOrGecko;
+  // nothing read from the chain yet: find the coin's pool from its own recent transactions (a launch too new to be listed)
+  if (chain === 'solana' && nUsd > 0) {
+    // a coin can have several pools (some emptied): read them all and keep the deepest
+    const found = (await discoverSolanaPools(address).catch(() => [])).slice(0, 4);
+    const reads = (await Promise.all(found.map((pool) => solanaPool(pool, address, nUsd, coinSupply).catch(() => null)))).filter((r): r is Reading => !!r?.reserves);
+    const deepest = reads.sort((a, b) => b.reserves!.solReserve - a.reserves!.solReserve)[0];
+    if (deepest) return deepest;
+  }
+  return listedOrGecko ?? activeWithoutDepth(mine, nUsd, supply);
+}
+
+// ── Solana pools beyond pump.fun: Meteora DBC / DAMM v2, Raydium LaunchLab / CPMM ──────────────────────────────────────
+const WSOL = NETWORK.solana.wrapped;
+const USDC_SOL = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+async function accounts(keys: string[]): Promise<any[]> {
+  return (await solanaRpc('getMultipleAccounts', [keys, { encoding: 'base64' }]))?.value ?? [];
+}
+const bytesOf = (v: any) => (v?.data?.[0] ? fromBase64(v.data[0]) : null);
+
+/** A pool's raw reserves of this coin and of its quote mint, as a reading in SOL (a USDC or other quote is valued in SOL). */
+async function solReading(tokenRaw: bigint, tokenDec: number, quoteRaw: bigint, quoteMint: string, nUsd: number, supply: number, dex: string, pool: string, minSol: number): Promise<Reading | null> {
+  const quoteDec = quoteMint === WSOL ? 9 : await mintDecimals(quoteMint);
+  const quoteUsd = quoteMint === WSOL ? nUsd : quoteMint === USDC_SOL ? 1 : await tokenUsd(quoteMint);
+  if (!(quoteDec >= 0) || !(quoteUsd > 0) || tokenRaw <= 0n || quoteRaw <= 0n) return null;
+  const solReserve = (Number(quoteRaw) / 10 ** quoteDec) * (quoteUsd / nUsd);
+  const tokenReserve = Number(tokenRaw) / 10 ** tokenDec;
+  return solReserve >= minSol ? reading({ solReserve, tokenReserve }, nUsd, supply, 'chain-pool', dex, pool) : null;
+}
+
+const dbcConfigs = new Map<string, DbcConfig | null>();
+async function dbcConfig(address: string): Promise<DbcConfig | null> {
+  if (!dbcConfigs.has(address)) dbcConfigs.set(address, decodeDbcConfig(bytesOf((await accounts([address]))[0]) ?? new Uint8Array()));
+  return dbcConfigs.get(address)!;
+}
+
+/**
+ * Any Solana pool we can decode that holds this coin, read from the chain: PumpSwap, Meteora DBC (a migrated curve leads
+ * to its DAMM v2 pool), Meteora DAMM v2, Raydium LaunchLab, Raydium CPMM. Null for anything else.
+ */
+export async function solanaPool(pool: string, address: string, nUsd: number, supply: number, minSol = 0): Promise<Reading | null> {
+  const acct = (await accounts([pool]))[0];
+  const b = bytesOf(acct);
+  if (!acct || !b) return null;
+  if (acct.owner === PUMPSWAP_PROGRAM) return pumpSwap(pool, address, nUsd, supply, minSol);
+  if (acct.owner === DBC_PROGRAM) {
+    const p = decodeDbcPool(b);
+    const config = p && p.baseMint === address ? await dbcConfig(p.config) : null;
+    if (!p || !config) return null;
+    if (p.migrated) {
+      // the shared DAMM v2 configs give the graduate's pool; the "Customizable" option (6) uses a per-pool config, where
+      // the shared one leads to a near-empty pool someone else made (seen): that pool is found from the coin's trades
+      const damm = config.migrationFeeOption < 6 ? DAMM_V2_CONFIGS[config.migrationFeeOption] : undefined;
+      if (!damm) return null;
+      const next = await programAddress([new TextEncoder().encode('pool'), fromBase58(damm), ...mintsDescending(address, config.quoteMint)], DAMM_V2_PROGRAM);
+      return solanaPool(next, address, nUsd, supply, minSol);
+    }
+    const r = dbcReserves(p, config);
+    return r ? solReading(r.x, await mintDecimals(address), r.y, config.quoteMint, nUsd, supply, 'meteora-dbc', pool, minSol) : null;
+  }
+  if (acct.owner === DAMM_V2_PROGRAM) {
+    const p = decodeDammV2(b);
+    const r = p ? sqrtReserves(p.liquidity, p.sqrtPrice) : null;
+    if (!p || !r) return null;
+    if (p.mintA === address) return solReading(r.x, await mintDecimals(address), r.y, p.mintB, nUsd, supply, 'meteora-damm-v2', pool, minSol);
+    if (p.mintB === address) return solReading(r.y, await mintDecimals(address), r.x, p.mintA, nUsd, supply, 'meteora-damm-v2', pool, minSol);
+    return null;
+  }
+  if (acct.owner === LAUNCHLAB_PROGRAM) {
+    const p = decodeLaunchLab(b);
+    return p && p.trading && p.mintA === address ? solReading(p.x, p.decimalsA, p.y, p.mintB, nUsd, supply, 'launchlab', pool, minSol) : null;
+  }
+  if (acct.owner === CPMM_PROGRAM) {
+    const p = decodeCpmm(b);
+    if (!p || (p.mint0 !== address && p.mint1 !== address)) return null;
+    const [v0, v1] = (await accounts([p.vault0, p.vault1])).map(bytesOf);
+    if (!v0 || !v1 || v0.length < 72 || v1.length < 72) return null;
+    const r0 = u64(v0, 64) - p.fees0;
+    const r1 = u64(v1, 64) - p.fees1;
+    return p.mint0 === address
+      ? solReading(r0, p.decimals0, r1, p.mint1, nUsd, supply, 'raydium-cpmm', pool, minSol)
+      : solReading(r1, p.decimals1, r0, p.mint0, nUsd, supply, 'raydium-cpmm', pool, minSol);
+  }
+  return null;
+}
+
+const notLaunchLab = new Map<string, number>();
+/** A Raydium LaunchLab curve still trading: its pool is the PDA ["pool", mint, WSOL]. Misses are remembered 10 min. */
+async function launchLabCurve(address: string, nUsd: number, supply: number): Promise<Reading | null> {
+  if (Date.now() - (notLaunchLab.get(address) ?? 0) < 600_000) return null;
+  const pool = await programAddress([new TextEncoder().encode('pool'), fromBase58(address), fromBase58(WSOL)], LAUNCHLAB_PROGRAM);
+  const r = await solanaPool(pool, address, nUsd, supply);
+  if (!r) notLaunchLab.set(address, Date.now());
+  return r;
+}
+
+// accounts that are pools of each program, and where they keep the coin's mint
+const POOL_SHAPES: Record<string, { size: number; mintAt: number[] }> = {
+  [DBC_PROGRAM]: { size: 424, mintAt: [136] },
+  [DAMM_V2_PROGRAM]: { size: 1112, mintAt: [168, 200] },
+  [LAUNCHLAB_PROGRAM]: { size: 429, mintAt: [205] },
+  [CPMM_PROGRAM]: { size: 637, mintAt: [168, 200] },
+  [PUMPSWAP_PROGRAM]: { size: 0, mintAt: [43, 75] },
+};
+const discovered = new Map<string, { at: number; pools: string[] }>();
+/**
+ * A coin no listing prices from the chain yet (a launch too new to be listed, a Meteora graduate on a custom config): its
+ * pools are among the accounts of its own latest transactions (getProgramAccounts is refused on the free RPC). Answers,
+ * found or not, are kept a minute.
+ */
+async function discoverSolanaPools(address: string): Promise<string[]> {
+  const hit = discovered.get(address);
+  if (hit && Date.now() - hit.at < 60_000) return hit.pools;
+  const pools: string[] = [];
+  const sigs = ((await solanaRpc('getSignaturesForAddress', [address, { limit: 3 }])) ?? []) as { signature: string }[];
+  const keys = new Set<string>();
+  for (const { signature } of sigs) {
+    const tx = await solanaRpc('getTransaction', [signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }]).catch(() => null);
+    for (const k of [...(tx?.transaction?.message?.accountKeys ?? []), ...(tx?.meta?.loadedAddresses?.writable ?? []), ...(tx?.meta?.loadedAddresses?.readonly ?? [])]) keys.add(String(k));
+  }
+  const list = [...keys];
+  const mint = fromBase58(address);
+  for (let i = 0; i < list.length; i += 10) {
+    const batch = list.slice(i, i + 10);
+    const accts = await accounts(batch).catch(() => []);
+    for (let j = 0; j < batch.length; j++) {
+      const shape = POOL_SHAPES[accts[j]?.owner];
+      const b = shape && bytesOf(accts[j]);
+      if (!shape || !b || (shape.size && b.length !== shape.size)) continue;
+      if (shape.mintAt.some((o) => b.length >= o + 32 && b.subarray(o, o + 32).every((x, k) => x === mint[k]))) pools.push(batch[j]);
+    }
+  }
+  discovered.set(address, { at: Date.now(), pools });
+  return pools;
+}
+
+// ── BSC / RH launchpad curves and Uniswap v4 pools ────────────────────────────────────────────────────────────────────
+const EVM_STABLES: Record<string, string[]> = {
+  bsc: ['0x55d398326f99059ff775485246999027b3197955', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d'],
+  robinhood: [],
+};
+const evmUsdCache = new Map<string, { at: number; usd: number; decimals: number }>();
+/** USD price and decimals of a BSC / RH token a curve or pool is quoted in (stablecoins at $1; others from DexScreener). */
+async function evmQuote(chain: PriceChain, token: string): Promise<{ usd: number; decimals: number } | null> {
+  const key = `${chain}:${token}`;
+  const hit = evmUsdCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit;
+  const dec = await ethCall(chain, token, '0x313ce567').catch(() => null);
+  const decimals = dec ? Number(word(dec, 0)) : 18;
+  let usd = EVM_STABLES[chain]?.includes(token) ? 1 : 0;
+  if (!usd) {
+    const pairs = await getJson(`https://api.dexscreener.com/tokens/v1/${NETWORK[chain].ds}/${token}`).catch(() => []);
+    const best = (Array.isArray(pairs) ? pairs : []).filter((p: any) => same(chain, p.baseToken?.address ?? '', token)).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
+    usd = n(best?.priceUsd);
+  }
+  if (!(usd > 0)) return hit ?? null;
+  const out = { at: Date.now(), usd, decimals };
+  evmUsdCache.set(key, out);
+  return out;
+}
+
+/** A curve's or v4 pool's raw virtual reserves as a reading in BNB / ETH (a token quote is valued in the chain's coin). */
+async function curveReading(chain: PriceChain, s: CurveState, tokenDec: number, nUsd: number, supply: number, dex: string, pair: string): Promise<Reading | null> {
+  const q = s.quote && s.quote !== NETWORK[chain].wrapped ? await evmQuote(chain, s.quote) : { usd: nUsd, decimals: 18 };
+  if (!q || s.quoteReserve <= 0n || s.tokenReserve <= 0n) return null;
+  const solReserve = (Number(s.quoteReserve) / 10 ** q.decimals) * (q.usd / nUsd);
+  return reading({ solReserve, tokenReserve: Number(s.tokenReserve) / 10 ** tokenDec }, nUsd, supply, 'chain-pool', dex, pair);
+}
+
+const notCurve = new Map<string, number>();
+/**
+ * The coin's launchpad curve, read from the chain: four.meme (BSC), flap.sh (BSC, RH), Pons v2 (RH). A flap.sh coin that
+ * graduated is read from its DEX pool (the portal names it). Coins that are on none of them are remembered 10 min.
+ */
+export async function evmCurve(chain: PriceChain, address: string, nUsd: number, supply: number): Promise<Reading | null> {
+  const key = `${chain}:${address}`;
+  if (Date.now() - (notCurve.get(key) ?? 0) < 600_000) return null;
+  const a = address.toLowerCase();
+  const portal = FLAP.portal[chain];
+  const [four, flap, ponsCurve, ponsFactory] = await Promise.all([
+    chain === 'bsc' ? ethCall(chain, FOUR_MEME.manager, FOUR_MEME.tokenInfos + padAddress(a)).catch(() => null) : null,
+    portal ? ethCall(chain, portal, FLAP.getTokenV5 + padAddress(a)).catch(() => null) : null,
+    chain === 'robinhood' ? ethCall(chain, a, PONS.curve).catch(() => null) : null,
+    chain === 'robinhood' ? ethCall(chain, a, PONS.launchFactory).catch(() => null) : null,
+  ]);
+  const fourState = fourMemeCurve(words(four), a);
+  if (fourState) return curveReading(chain, fourState, 18, nUsd, supply, 'four-meme', FOUR_MEME.manager);
+  const flapState = flapCurve(words(flap));
+  if (flapState?.status === 4 && portal) {
+    const v7 = words(await ethCall(chain, portal, FLAP.getTokenV7 + padAddress(a)).catch(() => null));
+    const pool = v7.length > 13 ? asAddress(v7[13]) : null;
+    if (pool && !/^0x0{40}$/.test(pool)) return evmPool(chain, pool, a, nUsd, 'flap-dex', supply);
+  } else if (flapState && portal) {
+    return curveReading(chain, flapState, 18, nUsd, supply, 'flapsh', portal);
+  }
+  const curve = ponsCurve ? asAddress(words(ponsCurve)[0] ?? 0n) : null;
+  const factory = ponsFactory ? asAddress(words(ponsFactory)[0] ?? 0n) : null;
+  if (curve && !/^0x0{40}$/.test(curve) && curve !== factory) {
+    const [res, nativeQuote, pairToken, graduated] = await Promise.all(
+      [PONS.getReserves, PONS.isNativeQuote, PONS.pairToken, PONS.graduated].map((sel) => ethCall(chain, curve, sel).catch(() => null)),
+    );
+    const [q, t] = words(res);
+    if (q && t && words(graduated)[0] !== 1n) {
+      const quote = words(nativeQuote)[0] === 1n ? null : pairToken ? asAddress(words(pairToken)[0] ?? 0n) : null;
+      return curveReading(chain, { quote, quoteReserve: q, tokenReserve: t }, 18, nUsd, supply, 'pons', curve);
+    }
+  }
+  notCurve.set(key, Date.now());
+  return null;
+}
+
+const v4Keys = new Map<string, { currency0: string; currency1: string } | null>();
+const tokenDecimals = new Map<string, number>();
+/** A Uniswap v4 pool on RH, read through Uniswap's StateView: price from slot0, depth from the active range's liquidity. */
+export async function v4Pool(chain: PriceChain, poolId: string, address: string, nUsd: number, supply: number): Promise<Reading | null> {
+  const v4 = chain === 'robinhood' ? UNISWAP_V4.robinhood : null;
+  if (!v4 || !/^0x[0-9a-fA-F]{64}$/.test(poolId)) return null;
+  const id = poolId.slice(2).toLowerCase();
+  if (!v4Keys.has(poolId)) {
+    const k = words(await ethCall(chain, v4.positionManager, UNISWAP_V4.poolKeys + id.slice(0, 50).padEnd(64, '0')).catch(() => null));
+    v4Keys.set(poolId, k.length >= 2 ? { currency0: asAddress(k[0]), currency1: asAddress(k[1]) } : null);
+  }
+  const keys = v4Keys.get(poolId);
+  if (!keys) return null;
+  const tk = `${chain}:${address}`;
+  if (!tokenDecimals.has(tk)) {
+    const d = await ethCall(chain, address, '0x313ce567').catch(() => null);
+    tokenDecimals.set(tk, d ? Number(word(d, 0)) : 18);
+  }
+  const [slot0, liq] = await Promise.all([ethCall(chain, v4.stateView, UNISWAP_V4.getSlot0 + id), ethCall(chain, v4.stateView, UNISWAP_V4.getLiquidity + id)]);
+  const s = v4Reserves(words(slot0)[0] ?? 0n, words(liq)[0] ?? 0n, keys.currency0, keys.currency1, address);
+  return s ? curveReading(chain, s, tokenDecimals.get(tk)!, nUsd, supply, 'uniswap-v4', poolId) : null;
+}
+
+/** lift.fun (RH) coins before any listing: the launchpad's API names their Uniswap v4 pool. */
+async function liftPool(address: string): Promise<string | null> {
+  const d = await getJson(`https://api.lift.fun/api/v1/tokens/${address}?chain=robinhood`);
+  const id = String(d?.pool_id ?? d?.data?.pool_id ?? '');
+  return /^0x[0-9a-fA-F]{64}$/.test(id) ? id : null;
 }
