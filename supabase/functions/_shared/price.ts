@@ -103,13 +103,15 @@ async function pumpCurve(address: string, nUsd: number): Promise<Reading | null>
   const r = decodePumpCurve(bytes);
   if (!r) return null;
   const quote = pumpCurveQuote(bytes);
-  if (!quote || quote === NETWORK.solana.wrapped) return reading(r, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun', curve);
+  // the mint's supply, as GMGN counts it: "mayhem mode" curves (byte @81 = 1) mint 2B, not 1B
+  const supply = (await chainSupply('solana', address).catch(() => null)) ?? PUMP_SUPPLY;
+  if (!quote || quote === NETWORK.solana.wrapped) return reading(r, nUsd, supply, 'pump-curve', 'pumpfun', curve);
   // priced in another token (e.g. NVDAx): its amount with its own decimals, valued in SOL. Not 'pumpfun': the
   // extension's live curve stream decodes curves as SOL, so these get a fresh reading every few seconds instead.
   const [decimals, quoteUsd] = await Promise.all([mintDecimals(quote), tokenUsd(quote)]);
   if (!(decimals >= 0) || !(quoteUsd > 0)) return null;
   const quoteAmount = Number(u64(bytes, 16)) / 10 ** decimals;
-  return reading({ solReserve: (quoteAmount * quoteUsd) / nUsd, tokenReserve: r.tokenReserve }, nUsd, PUMP_SUPPLY, 'pump-curve', 'pumpfun-quote', curve);
+  return reading({ solReserve: (quoteAmount * quoteUsd) / nUsd, tokenReserve: r.tokenReserve }, nUsd, supply, 'pump-curve', 'pumpfun-quote', curve);
 }
 
 const decimalsCache = new Map<string, number>();
@@ -343,9 +345,11 @@ export async function readPrice(chain: PriceChain, address: string, opts: { pair
   return again && isDrained(again) ? drained(again) : again ?? r;
 }
 
-// Only reserves read from the chain: listed liquidity figures can be wildly wrong while the listed price is right.
+// Only exact reserves read from the chain: listed liquidity figures can be wildly wrong while the listed price is right,
+// and a v3/v4 pool's coin balance is only an estimate of its depth (seen: a live Uniswap v3 pool holding $45 of ETH).
 const isDrained = (r: Reading) =>
-  (r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool') && !!r.reserves && r.reserves.solReserve * r.nativeUsd < MIN_POOL_USD;
+  (r.source === 'pump-curve' || r.source === 'pumpswap' || r.source === 'evm-pool') && !r.estimated && !!r.reserves &&
+  r.reserves.solReserve * r.nativeUsd < MIN_POOL_USD;
 const drained = (r: Reading): Reading => ({ ...r, mcapUsd: 0, priceUsd: 0, drained: true });
 
 /**

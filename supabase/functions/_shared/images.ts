@@ -1,6 +1,8 @@
 // Coin pictures, shared by the extension (apps/extension/src/images.ts re-exports this) and the HQ site, so both show
 // the same picture. DexScreener only has pictures for coins with a paid profile, so most new coins need these sources.
 // Plain fetch and JSON: runs in the browser extension and on the site.
+import { fromBase58, fromBase64, programAddress } from './solana.ts';
+
 type Chain = 'solana' | 'bsc' | 'robinhood';
 const GT_NETWORK: Record<Chain, string> = { solana: 'solana', bsc: 'bsc', robinhood: 'robinhood' };
 // free HTTP endpoints that answer browsers and extensions (CORS *)
@@ -53,6 +55,53 @@ async function mintMetadata(address: string): Promise<string> {
   return uri ? httpsOnly((await json(uri))?.image) : '';
 }
 
+const METAPLEX = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s';
+
+/** Solana: the coin's Metaplex metadata account (classic SPL coins: Meteora, Raydium LaunchLab, older pump.fun) → its
+ * JSON's image. Layout: key u8, update authority, mint, then name, symbol and uri as u32-length strings. */
+async function metaplex(address: string): Promise<string> {
+  const pda = await programAddress([new TextEncoder().encode('metadata'), fromBase58(METAPLEX), fromBase58(address)], METAPLEX);
+  const info = await json(RPC.solana, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [pda, { encoding: 'base64' }] }),
+  });
+  const b = info?.result?.value?.data?.[0] ? fromBase64(info.result.value.data[0]) : null;
+  if (!b || b.length < 70) return '';
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let o = 65;
+  const str = () => {
+    const len = view.getUint32(o, true);
+    if (len > 400 || o + 4 + len > b.length) throw new Error('bad metadata');
+    const v = new TextDecoder().decode(b.subarray(o + 4, o + 4 + len)).replace(/\0+$/, '').trim();
+    o += 4 + len;
+    return v;
+  };
+  str(); // name
+  str(); // symbol
+  const uri = httpsOnly(str());
+  return uri ? httpsOnly((await json(uri))?.image) : '';
+}
+
+/** Any chain: the picture on the coin's DexScreener listing (paid profiles and some launchpads). */
+async function dexscreener(chain: Chain, address: string): Promise<string> {
+  const pairs = await json(`https://api.dexscreener.com/tokens/v1/${chain}/${address}`);
+  return Array.isArray(pairs) ? httpsOnly(pairs.find((p) => p?.info?.imageUrl)?.info?.imageUrl) : '';
+}
+
+/** The first source to find a picture wins (they are asked at once); '' once all have answered without one. */
+function first(sources: Promise<string>[]): Promise<string> {
+  return new Promise((resolve) => {
+    let left = sources.length;
+    for (const p of sources) {
+      p.catch(() => '').then((u) => {
+        if (u) resolve(u);
+        else if (--left === 0) resolve('');
+      });
+    }
+  });
+}
+
 /** BSC: four.meme's own coin record (its fresh coins have no picture on DexScreener or GeckoTerminal yet). */
 async function fourMeme(address: string): Promise<string> {
   const d = await json(`https://four.meme/meme-api/v1/private/token/get/v2?address=${address}`);
@@ -94,17 +143,18 @@ async function onChain(chain: Chain, address: string): Promise<string> {
   return httpsOnly(uri) ? httpsOnly((await json(httpsOnly(uri)))?.image) : '';
 }
 
+async function jupiter(address: string): Promise<string> {
+  const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`);
+  return Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';
+}
+
 async function lookup(chain: Chain, address: string): Promise<string> {
-  // shortcut: coins whose launchpad keeps the picture off-chain and that DexScreener/GeckoTerminal lack still show initials
-  if (chain === 'bsc') {
-    // ask four.meme and the contract at once; four.meme wins when both answer
-    const [four, own] = await Promise.all([fourMeme(address).catch(() => ''), onChain(chain, address).catch(() => '')]);
-    return four || own || gecko(chain, address);
-  }
-  if (chain !== 'solana') return (await onChain(chain, address).catch(() => '')) || gecko(chain, address);
-  const jup = await json(`https://lite-api.jup.ag/tokens/v2/search?query=${address}`).catch(() => null);
-  const icon = Array.isArray(jup) ? httpsOnly(jup.find((t) => t?.id === address)?.icon) : '';
-  return icon || (await mintMetadata(address).catch(() => '')) || gecko(chain, address);
+  // every free source at once, first answer wins; GeckoTerminal last (its ~30 calls a minute are shared with pricing)
+  const sources =
+    chain === 'solana' ? [jupiter(address), mintMetadata(address), metaplex(address), dexscreener(chain, address)]
+    : chain === 'bsc' ? [fourMeme(address), onChain(chain, address), dexscreener(chain, address)]
+    : [onChain(chain, address), dexscreener(chain, address)];
+  return (await first(sources)) || gecko(chain, address);
 }
 
 const pending = new Map<string, Promise<string>>();
