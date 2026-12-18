@@ -5,7 +5,7 @@ import type { MarketContext } from '../../../supabase/functions/_shared/market.t
 import { CHAINS, normAddress } from './chains.ts';
 import { PUMP_PROGRAM, decodePumpCurve, fromBase64, pumpCurveAddress } from './pools.ts';
 import { pumpCurveQuote } from '../../../supabase/functions/_shared/solana.ts';
-import { nativeUsd as sharedNativeUsd, readPrice, type Reading } from '../../../supabase/functions/_shared/price.ts';
+import { knownPools, nativeUsd as sharedNativeUsd, readPrice as sharedReadPrice, type KnownPool, type Reading } from '../../../supabase/functions/_shared/price.ts';
 
 export type Market = {
   chain: Chain;
@@ -365,6 +365,29 @@ export function withReading(m: Market | null, r: Reading | null): Market | null 
       pair: r.pair,
     },
   };
+}
+
+// Pools the shared reader found on chain, kept in extension storage: the background worker (orders) starts cold often,
+// and without them a coin GeckoTerminal is refusing to name (rate limit) would have no price until it answers again.
+const POOLS_KEY = 'trench.pools';
+const storage = (globalThis as { chrome?: typeof chrome }).chrome?.storage?.local;
+let saved = '';
+const poolsLoaded = (async () => {
+  const got = ((await storage?.get(POOLS_KEY).catch(() => null)) ?? {}) as Record<string, Record<string, KnownPool> | undefined>;
+  for (const [k, v] of Object.entries(got[POOLS_KEY] ?? {})) if (!knownPools.has(k)) knownPools.set(k, v);
+  saved = JSON.stringify([...knownPools]);
+})();
+
+/** The shared reading, with the remembered pools loaded first and saved after if they changed. */
+async function readPrice(chain: Chain, address: string, opts: { pairs?: unknown }): Promise<Reading | null> {
+  await poolsLoaded;
+  const r = await sharedReadPrice(chain, address, opts);
+  const now = JSON.stringify([...knownPools]);
+  if (storage && now !== saved) {
+    saved = now;
+    await storage.set({ [POOLS_KEY]: Object.fromEntries(knownPools) }).catch(() => {});
+  }
+  return r;
 }
 
 const marketCache = new Map<string, { at: number; market: Market | null }>();

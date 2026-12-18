@@ -69,4 +69,42 @@ describe('readPrice', () => {
     const r = (await readPrice('robinhood', coin))!;
     expect(r.mcapUsd).toBeCloseTo(58_100, -1); // 0.0000581 x 1B
   });
+
+  it('keeps pricing a coin from its remembered pool once GeckoTerminal refuses to name it', async () => {
+    const coin = '0x5190000000000000000000000000000000000002';
+    const pool = '0x5190000000000000000000000000000000000003';
+    const word = (v: bigint) => '0x' + v.toString(16).padStart(64, '0');
+    let geckoUp = true;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+      if (u.includes(`/tokens/v1/robinhood/${WETH_RH}`)) return json([{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]);
+      if (u.includes('dexscreener')) return json([]); // DexScreener doesn't list it (like OLLIE's PumpSwap pool)
+      if (u.includes('geckoterminal')) {
+        return geckoUp
+          ? json({ data: [{ relationships: { base_token: { data: { id: `robinhood_${coin}` } }, dex: { data: { id: 'uniswap' } } }, attributes: { address: pool, base_token_price_usd: '0.002', reserve_in_usd: '400000', fdv_usd: '2000000', volume_usd: { h24: '1' } } }] })
+          : json({ status: 429 }, 429);
+      }
+      // the chain: a v2 pool holding 100M coins against 100 ETH, 1B supply, 18 decimals
+      const { params } = JSON.parse(String(init?.body));
+      const { to, data } = params[0] as { to: string; data: string };
+      const answer: Record<string, string> = {
+        '0x0dfe1681': word(BigInt(coin)), '0xd21220a7': word(BigInt(WETH_RH)), '0x313ce567': word(18n),
+        '0x18160ddd': word(10n ** 27n), '0x0902f1ac': word(10n ** 26n) + word(10n ** 20n).slice(2),
+      };
+      return json({ result: to.toLowerCase() === pool || data !== '0x0902f1ac' ? answer[data] : null });
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect((await readPrice('robinhood', coin))!.source).toBe('evm-pool');
+      geckoUp = false;
+      vi.setSystemTime(Date.now() + 6 * 60_000); // past the 5 min GeckoTerminal's last answer is kept
+      const r = (await readPrice('robinhood', coin))!;
+      expect(r.source).toBe('evm-pool');
+      expect(r.pair).toBe(pool);
+      expect(r.mcapUsd).toBeCloseTo(2_000_000, -2); // 1e-6 ETH x $2000 x 1B
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

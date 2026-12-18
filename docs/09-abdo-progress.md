@@ -46,7 +46,10 @@ chain; BSC/RH busiest v2/v3 pool against BNB/ETH read from the chain; then DexSc
 its reserves (it is sometimes off by a decimals factor) and pools without liquidity skipped; then GeckoTerminal's
 busiest pool (market cap = price × circulating supply). Circulating supply is market cap ÷ price of a DexScreener
 listing, but only one listed at $100 or more: DexScreener rounds market cap to the cent, so a dead listing at $0.03
-gave OLLIE a 1.18B supply and every market cap 18% high (fixed 18 Dec 2026). Uniswap v4 pools (RH) can't be read on chain: listings only.
+gave OLLIE a 1.18B supply and every market cap 18% high (fixed 18 Dec 2026).
+Every pool read from the chain is remembered per coin with its supply (`knownPools`), and read again when neither
+DexScreener nor GeckoTerminal names one (GeckoTerminal refuses past ~30 calls a minute). The extension keeps the list in
+`chrome.storage.local` (`trench.pools`), so a cold background worker still prices coins it has seen. Uniswap v4 pools (RH) can't be read on chain: listings only.
 Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test.ts`.
 
 ## Server (Supabase)

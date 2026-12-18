@@ -292,6 +292,34 @@ async function fromGecko(chain: PriceChain, address: string, nUsd: number, suppl
  * PumpSwap pool to read on chain (the server is told the pool the extension priced from; it is still checked).
  */
 export async function readPrice(chain: PriceChain, address: string, opts: { pairs?: unknown; pool?: string } = {}): Promise<Reading | null> {
+  const key = `${chain}:${address}`;
+  const r = await readFresh(chain, address, opts);
+  if (r?.reserves && (r.source === 'pumpswap' || r.source === 'evm-pool')) {
+    const known = { source: r.source, dex: r.dex, pair: r.pair, supply: r.mcapUsd / r.priceUsd };
+    knownPools.delete(key); // newest last, so the oldest are the ones trimmed
+    knownPools.set(key, known);
+    if (knownPools.size > MAX_KNOWN_POOLS) knownPools.delete(knownPools.keys().next().value!);
+    return r;
+  }
+  if (r?.reserves) return r;
+  // no pool named this time (GeckoTerminal refuses past ~30 calls a minute): read the one found before
+  const k = knownPools.get(key);
+  const nUsd = k ? await nativeUsd(chain) : 0;
+  const again = k && nUsd > 0
+    ? await (k.source === 'pumpswap' ? pumpSwap(k.pair, address, nUsd, k.supply, MIN_POOL_SOL) : evmPool(chain, k.pair, address, nUsd, k.dex, k.supply)).catch(() => null)
+    : null;
+  return again ?? r;
+}
+
+/**
+ * Pools read from the chain, per coin (`chain:address`), with the coin's supply. Tried again when DexScreener and
+ * GeckoTerminal can't name a pool, so a coin that priced once keeps pricing. The extension keeps it across restarts.
+ */
+export type KnownPool = { source: 'pumpswap' | 'evm-pool'; dex: string; pair: string; supply: number };
+export const knownPools = new Map<string, KnownPool>();
+const MAX_KNOWN_POOLS = 1000;
+
+async function readFresh(chain: PriceChain, address: string, opts: { pairs?: unknown; pool?: string }): Promise<Reading | null> {
   const nUsd = await nativeUsd(chain);
   if (chain === 'solana' && nUsd > 0) {
     const curve = await pumpCurve(address, nUsd).catch(() => null);
