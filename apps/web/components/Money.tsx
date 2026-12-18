@@ -61,15 +61,17 @@ export function Money({ v, signed = false, compact = false }: { v: number; signe
       onClick={flip}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && flip(e)}
     >
-      {unit === 'usd' ? (
-        coinUsd == null ? '…' : `${sign}${usd(abs * coinUsd)}`
-      ) : (
-        <>
-          {sign}
-          <CoinMark chain={chain} />
-          {coinDigits(abs, compact)}
-        </>
-      )}
+      <span key={unit} className="swap-in">
+        {unit === 'usd' ? (
+          coinUsd == null ? '…' : `${sign}${usd(abs * coinUsd)}`
+        ) : (
+          <>
+            {sign}
+            <CoinMark chain={chain} />
+            {coinDigits(abs, compact)}
+          </>
+        )}
+      </span>
     </span>
   );
 }

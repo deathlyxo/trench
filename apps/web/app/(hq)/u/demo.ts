@@ -35,6 +35,14 @@ export const DEMO: ProfileData = {
     { symbol: 'BONK', address: BONK, decimals: 5, qty_atoms: String(1.2e11), cost_lamports: String(0.8 * SOL), opened_at: day(2) },
     { symbol: 'GOAT', address: GOAT, decimals: 6, qty_atoms: String(4.1e9), cost_lamports: String(0.35 * SOL), opened_at: day(0.3) },
   ],
+  // closed round trips [symbol, spent SOL, got back SOL, days ago], so performance and trade history have rows
+  rounds: ([
+    ['WIFHAT', 1.25, 3.55, 27], ['POPCAT', 1.97, 3.17, 14], ['MOODENG', 1.6, 2.22, 4], ['PNUT', 0.8, 0.95, 9], ['CHILLGUY', 0.5, 0.51, 6],
+    ['GIGA', 0.6, 0.42, 3], ['RUGCOIN', 1.04, 0.09, 48], ['FARTCOIN', 0.7, 0.33, 20], ['ZEREBRO', 0.9, 0.61, 11], ['AI16Z', 0.4, 1.3, 2],
+  ] as const).map(([symbol, spent, got, ago], i) => ({
+    symbol, address: `demo-r${i}`, opened_at: day(ago + 1), closed_at: day(ago), last_at: day(ago), buys: 1 + (i % 3), sells: 1 + (i % 2),
+    spent_lamports: String(spent * SOL), received_lamports: String(got * SOL), entry_mcap: 120_000 + i * 90_000, exit_mcap: 80_000 + i * 160_000,
+  })),
   activity: Array.from({ length: 60 }, (_, i) => ({ d: ymd(i), n: [0, 2, 5, 1, 8, 0, 3, 12, 0, 1][i % 10]! })).filter((a) => a.n > 0),
   trades: [
     { side: 'buy', symbol: 'GOAT', address: GOAT, decimals: 6, qty_atoms: String(4.1e9), cash_lamports: String(-0.35 * SOL), mcap_usd: 412000, created_at: day(0.3) },

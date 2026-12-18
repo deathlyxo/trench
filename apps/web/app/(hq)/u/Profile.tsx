@@ -100,8 +100,7 @@ export default function Profile() {
   return (
     <ChainCtx.Provider value={demo ? 'solana' : chain}>
       <MoneyProvider chain={demo ? 'solana' : chain}>
-      {!demo && <ChainTabs />}
-      <ProfileView p={p} style={style} />
+      <ProfileView p={p} style={style} chains={!demo} />
       </MoneyProvider>
     </ChainCtx.Provider>
   );
@@ -132,14 +131,16 @@ function useHoldingValues(holdings: Holding[], chain: Chain) {
   }, [holdings, markets]);
 }
 
-function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
+function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null; chains: boolean }) {
   const s = p.stats;
   const realised = Number(p.realised_lamports);
   const coin = useCoin();
   const values = useHoldingValues(p.holdings, coin.chain);
   const settled = p.holdings.every((h) => values[h.address] !== undefined);
   const unrealised = p.holdings.reduce((t, h) => (values[h.address] == null ? t : t + values[h.address]! - Number(h.cost_lamports)), 0);
-  const total = realised + unrealised;
+  const total = useTween(settled ? realised + unrealised : 0);
+  const banked = useTween(realised);
+  const open = useTween(settled ? unrealised : 0);
   const avatar = safeImg(p.avatar_url);
   const banner = safeImg(p.banner_url);
   const [copied, setCopied] = useState(false);
@@ -152,91 +153,76 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
 
   return (
     <div className="pf">
-      {/* who they are: a compact card, so the numbers get the rest of the screen */}
       <section className="pf-id">
         <div className="pf-cover" style={banner ? { backgroundImage: `url("${banner}")` } : undefined}>
           {!banner && <BannerArt seed={p.handle} />}
         </div>
         <div className="pf-id-body">
-          <div className="pf-who">
-            <div className="pf-head">
-              {avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
-              ) : (
-                <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
-              )}
-              <div className="pf-name">
-                <h1>{p.handle}</h1>
-                <ul className="pf-chips">
-                  {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
-                  <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
-                  {!p.is_public && <li className="pf-chip">Private</li>}
-                </ul>
-              </div>
+          <div className="pf-head">
+            {avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
+            )}
+            <div className="pf-name">
+              <h1>{p.handle}</h1>
+              <ul className="pf-chips">
+                {s && <li className="pf-chip hot">Rank #{s.rank}</li>}
+                <li className="pf-chip">Joined {new Date(p.joined_at).toLocaleDateString('en', { month: 'short', year: 'numeric' })}</li>
+                {!p.is_public && <li className="pf-chip">Private</li>}
+              </ul>
             </div>
-            {p.bio && <p className="pf-bio">{p.bio}</p>}
             <span className="pf-actions">
-              {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit profile</Link>}
-              <button className="btn btn-glass btn-sm" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
+              {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit</Link>}
+              <button className="btn btn-glass btn-sm" onClick={share}><span key={String(copied)} className="swap-in">{copied ? 'Copied' : 'Share'}</span></button>
             </span>
           </div>
-
-          {/* the one number everyone looks for first */}
-          <div className="pf-total">
-            <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
-            <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? <Money v={total} signed /> : '…'}</span>
-            <dl className="pf-split">
-              <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}><Money v={realised} signed /></dd></div>
-              <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? <Money v={unrealised} signed /> : '…'}</dd></div>
-              <div title="Leaderboard return on the paper SOL put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
-            </dl>
-          </div>
+          {p.bio && <p className="pf-bio">{p.bio}</p>}
         </div>
       </section>
 
-      {/* how they trade, in one row */}
-      <dl className="pf-strip">
-        <Cell label="Win rate" hint="Share of sold coins that made money"
-          value={s?.closed ? `${Math.round((100 * s.wins) / s.closed)}%` : '–'}
-          sub={s?.closed ? `${s.wins} of ${s.closed} trades won (±5% is breakeven)` : 'No closed trades yet'}
-          meter={s?.closed ? s.wins / s.closed : undefined} />
-        <Cell label="Trades" value={String(style?.trades ?? s?.trades ?? 0)}
-          sub={style ? `${style.buys} buys, ${style.sells} sells` : 'All time'} />
-        <Cell label="Volume" hint="Paper SOL moved in and out of coins" value={style ? <Money v={Number(style.volume_lamports)} /> : '–'} sub="All time" />
-        <Cell label="Typical buy" value={style?.avg_buy_lamports ? <Money v={Number(style.avg_buy_lamports)} /> : '–'} sub="Average size" />
-        <Cell label="Buys in at" hint="Average market cap when they buy" value={usd(style?.avg_entry_mcap)} sub="Average market cap" />
-        <Cell label="Holds for" hint="Average time from buying a coin to selling all of it" value={style?.avg_hold_seconds != null ? age(style.avg_hold_seconds) : '–'} sub="Average, sold coins" />
-      </dl>
+      <section className="pf-card pf-total-card">
+        <div className="pf-card-head">
+          <span className="pf-label">Total profit <span className="paper-tag">Paper</span></span>
+          {chains && <ChainTabs />}
+        </div>
+        <span className={`pf-total-num num ${settled ? tone(total) ?? '' : ''}`}>{settled ? <Money v={total} signed /> : '…'}</span>
+        <dl className="pf-split">
+          <div><dt>Banked</dt><dd className={`num ${tone(realised) ?? ''}`}><Money v={banked} signed compact /></dd></div>
+          <div><dt>In open coins</dt><dd className={`num ${settled ? tone(unrealised) ?? '' : ''}`}>{settled ? <Money v={open} signed compact /> : '…'}</dd></div>
+          <div title="Leaderboard return on the paper money put in"><dt>Return</dt><dd className={`num ${tone(s?.return_pct) ?? ''}`}>{s ? pct(s.return_pct) : '–'}</dd></div>
+        </dl>
+      </section>
 
-      <section className="pf-card pf-chart-card">
-        <PnlChart series={p.pnl_series} joined={p.joined_at} />
-      </section>
-      <section className="pf-card pf-top">
-        <TopTrades best={p.best} worst={p.worst} />
-      </section>
-      <section className="pf-card pf-coins">
-        <TopCoins coins={style?.top_coins} />
-      </section>
-      <section className="pf-card pf-book">
-        <Book holdings={p.holdings} values={values} rounds={p.rounds ?? []} />
-      </section>
-      <section className="pf-card pf-activity">
-        <PnlCalendar series={p.pnl_series} joined={p.joined_at} />
-      </section>
+      <section className="pf-card pf-perf"><Performance s={s} rounds={p.rounds ?? []} /></section>
+      <section className="pf-card pf-chart-card"><PnlChart series={p.pnl_series} joined={p.joined_at} /></section>
+      <section className="pf-card pf-cal-card"><PnlCalendar series={p.pnl_series} joined={p.joined_at} /></section>
+      <section className="pf-card pf-analysis"><Analysis p={p} style={style} /></section>
+      <section className="pf-card pf-panel"><Panel p={p} style={style} values={values} /></section>
+      <section className="pf-card pf-streak"><Streak days={p.activity} trades={style?.trades ?? s?.trades ?? 0} /></section>
     </div>
   );
 }
 
-function Cell({ label, value, sub, hint, meter }: { label: string; value: React.ReactNode; sub: string; hint?: string; meter?: number }) {
-  return (
-    <div className="pf-cell" title={hint}>
-      <dt>{label}</dt>
-      <dd className="num">{value}</dd>
-      {meter !== undefined && <dd className="pf-meter" aria-hidden><i style={{ width: `${Math.round(meter * 100)}%` }} /></dd>}
-      <dd className="pf-cell-sub">{sub}</dd>
-    </div>
-  );
+/** Eases a number to its new value (a count-up on load, a glide on live updates) instead of jumping. */
+function useTween(v: number, ms = 700) {
+  const [x, setX] = useState(0);
+  const at = useRef(0);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return void setX((at.current = v));
+    const from = at.current, t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      at.current = from + (v - from) * (1 - (1 - k) ** 3);
+      setX(at.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [v, ms]);
+  return x;
 }
 
 /** Default banner: candles drawn from the handle, so every trader's is their own. */
@@ -268,8 +254,385 @@ function BannerArt({ seed }: { seed: string }) {
   );
 }
 
-const RANGES = [{ k: '7D', days: 7 }, { k: '30D', days: 30 }, { k: 'All', days: 0 }] as const;
+const roundReturn = (r: Round) => {
+  const spent = Number(r.spent_lamports);
+  return spent ? (100 * (Number(r.received_lamports) - spent)) / spent : 0;
+};
+const BUCKETS = [
+  { label: 'Over +200%', c: 'b5', hit: (x: number) => x > 200 },
+  { label: '+50% to +200%', c: 'b4', hit: (x: number) => x > 50 && x <= 200 },
+  { label: '0% to +50%', c: 'b3', hit: (x: number) => x >= 0 && x <= 50 },
+  { label: '0% to −50%', c: 'b2', hit: (x: number) => x < 0 && x >= -50 },
+  { label: 'Below −50%', c: 'b1', hit: (x: number) => x < -50 },
+];
 
+/** Win rate, the win/loss split, and how closed trades are spread across return ranges. */
+function Performance({ s, rounds }: { s: ProfileData['stats']; rounds: Round[] }) {
+  const rets = rounds.filter((r) => r.closed_at).map(roundReturn);
+  const wins = s?.wins ?? 0, closed = s?.closed ?? 0, losses = closed - wins;
+  return (
+    <>
+      <div className="pf-card-head">
+        <h2>Performance</h2>
+        <span className="muted pf-head-note" title="A trade within ±5% of what was put in is breakeven">{closed} closed trades</span>
+      </div>
+      <div className="pf-perf-top">
+        <span className="pf-perf-rate num">{closed ? `${Math.round((100 * wins) / closed)}%` : '–'}</span>
+        <span className="muted">win rate</span>
+        <span className="pf-perf-wl num"><b className="up">{wins}W</b> / <b className="down">{losses}L</b></span>
+      </div>
+      <div className={`pf-wl-bar${closed ? '' : ' none'}`} aria-hidden>
+        <i className="up" style={{ flexGrow: wins }} />
+        <i className="down" style={{ flexGrow: losses }} />
+      </div>
+      <ul className="pf-buckets">
+        {BUCKETS.map((b) => (
+          <li key={b.label}><i className={b.c} /><span>{b.label}</span><b className="num">{rets.filter(b.hit).length}</b></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** How they trade, as a list: what a trader checks to read someone's style. */
+function Analysis({ p, style }: { p: ProfileData; style: Style | null }) {
+  const best = p.best[0], worst = p.worst[0];
+  const rows: [string, React.ReactNode, string?][] = [
+    ['Trades', style ? <><span className="up">{style.buys}</span> / <span className="down">{style.sells}</span></> : '–', 'Buys / sells'],
+    ['Volume', style ? <Money v={Number(style.volume_lamports)} /> : '–', 'Paper money moved in and out of coins'],
+    ['Typical buy', style?.avg_buy_lamports ? <Money v={Number(style.avg_buy_lamports)} /> : '–'],
+    ['Buys in at', usd(style?.avg_entry_mcap), 'Average market cap when they buy'],
+    ['Holds for', style?.avg_hold_seconds != null ? age(style.avg_hold_seconds) : '–', 'Average time from buying a coin to selling all of it'],
+    ['Best trade', best ? <span className="up">{name(best)} {pct(best.return_pct, 0)}</span> : '–'],
+    ['Worst trade', worst ? <span className="down">{name(worst)} {pct(worst.return_pct, 0)}</span> : '–'],
+  ];
+  return (
+    <>
+      <div className="pf-card-head"><h2>Analysis</h2><span className="muted pf-head-note">All time</span></div>
+      <dl className="pf-rows">
+        {rows.map(([k, v, hint]) => (
+          <div key={k} title={hint}><dt>{k}</dt><dd className="num">{v}</dd></div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+const TABS = [
+  { k: 'holding', label: 'Holding' },
+  { k: 'history', label: 'Trade history' },
+  { k: 'top', label: 'Top trades' },
+  { k: 'coins', label: 'Most traded' },
+] as const;
+
+/** Their coins, one tab at a time; the panel keeps its size and the list scrolls inside it. */
+function Panel({ p, style, values }: { p: ProfileData; style: Style | null; values: Record<string, number | null | undefined> }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]['k']>(p.holdings.length ? 'holding' : 'history');
+  return (
+    <>
+      <div className="pf-card-head">
+        <div className="pf-seg" role="tablist" aria-label="Show">
+          {TABS.map((t) => (
+            <button key={t.k} role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)}>
+              {t.label}
+              {t.k === 'holding' && <span className="pf-count">{p.holdings.length}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div key={tab} className="pf-panel-body swap-in" role="tabpanel">
+        {tab === 'holding' && <Holdings holdings={p.holdings} values={values} />}
+        {tab === 'history' && <RoundsTable rounds={p.rounds ?? []} />}
+        {tab === 'top' && (
+          <div className="pf-tt">
+            <TradeList title="Biggest wins" rows={p.best} empty="No winning sells yet." />
+            <TradeList title="Biggest losses" rows={p.worst} empty="No losing sells yet." />
+          </div>
+        )}
+        {tab === 'coins' && <TopCoins coins={style?.top_coins} />}
+      </div>
+    </>
+  );
+}
+
+function TradeList({ title, rows, empty }: { title: string; rows: Close[]; empty: string }) {
+  const coin = useCoin();
+  const max = Math.max(1, ...rows.map((r) => Math.abs(Number(r.realised_lamports))));
+  return (
+    <div>
+      <h3 className="pf-sub-h">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="pf-empty">{empty}</p>
+      ) : (
+        <ol className="pf-trades">
+          {rows.map((r, i) => {
+            const v = Number(r.realised_lamports);
+            return (
+              <li key={r.address}>
+                <span className="pf-place num">{i + 1}</span>
+                <CoinPic chain={coin.chain} address={r.address} symbol={r.symbol ?? '?'} size={30} />
+                <span className="pf-coin">
+                  <a href={coin.url(r.address)} target="_blank" rel="noopener noreferrer">{name(r)}</a>
+                  <span className="muted">Sold {new Date(r.sold_at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</span>
+                </span>
+                <span className="pf-amt">
+                  <b className={`num ${tone(v) ?? ''}`}><Money v={v} signed /></b>
+                  <span className={`num ${tone(r.return_pct) ?? ''}`}>{pct(r.return_pct, 0)}</span>
+                </span>
+                <span className={`pf-bar ${tone(v) ?? ''}`} style={{ width: `${(100 * Math.abs(v)) / max}%` }} aria-hidden />
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function TopCoins({ coins }: { coins: Style['top_coins'] }) {
+  const coin = useCoin();
+  if (!coins?.length) return <p className="pf-empty">Their most traded coins show here after a few trades.</p>;
+  return (
+    <table className="data pf-table">
+      <thead><tr><th>Coin</th><th className="r">Trades</th><th className="r">Volume</th><th className="r">Banked profit</th></tr></thead>
+      <tbody>
+        {coins.map((c) => {
+          const v = Number(c.realised_lamports);
+          return (
+            <tr key={c.address}>
+              <td>
+                <span className="pf-coin-cell">
+                  <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} />
+                  <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
+                </span>
+              </td>
+              <td className="r num">{c.trades}</td>
+              <td className="r num"><Money v={Number(c.volume_lamports)} /></td>
+              <td className={`r num ${tone(v) ?? ''}`}>{v ? <Money v={v} signed /> : '–'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function Holdings({ holdings, values }: { holdings: Holding[]; values: Record<string, number | null | undefined> }) {
+  const coin = useCoin();
+  if (holdings.length === 0) return <p className="pf-empty">Not holding any coins right now.</p>;
+  return (
+    <table className="data pf-table">
+      <thead><tr><th>Coin</th><th className="r">Paid</th><th className="r" title="What selling all of it would return now">Worth now</th><th className="r">Profit</th></tr></thead>
+      <tbody>
+        {holdings.map((h) => {
+          const v = values[h.address];
+          const cost = Number(h.cost_lamports);
+          const pnl = v == null ? null : v - cost;
+          return (
+            <tr key={h.address}>
+              <td>
+                <span className="pf-coin-cell">
+                  <CoinPic chain={coin.chain} address={h.address} symbol={h.symbol ?? '?'} />
+                  <span>
+                    <a href={coin.url(h.address)} target="_blank" rel="noopener noreferrer">{name(h)}</a>
+                    <span className="muted">{qty(Number(h.qty_atoms) / 10 ** (h.decimals ?? 6))} held · {age((Date.now() - new Date(h.opened_at).getTime()) / 1000)}</span>
+                  </span>
+                </span>
+              </td>
+              <td className="r num"><Money v={cost} /></td>
+              <td className="r num">{v === undefined ? '…' : v === null ? '–' : <Money v={v} />}</td>
+              <td className={`r num ${tone(pnl) ?? ''}`}>
+                {pnl == null ? '–' : <><Money v={pnl} signed /><span className="pf-table-sub">{pct((100 * pnl) / cost, 0)}</span></>}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const monthIndex = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+
+/** One month of banked profit per day (UTC). Always 6 rows, so switching months never changes the card's size. */
+function monthView(daily: Map<string, number>, month: number) {
+  const y = Math.floor(month / 12), mo = month % 12;
+  const lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7; // Monday first
+  const count = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const today = new Date().toISOString().slice(0, 10);
+  const days = Array.from({ length: count }, (_, i) => {
+    const key = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+    return { n: i + 1, key, v: daily.get(key) ?? 0, future: key > today, today: key === today };
+  });
+  const up = days.filter((d) => d.v > 0), down = days.filter((d) => d.v < 0);
+  let run = 0, best = 0;
+  for (const d of days) if (!d.future) { run = d.v > 0 ? run + 1 : 0; best = Math.max(best, run); }
+  return {
+    lead, days, best, current: run,
+    max: Math.max(1, ...days.map((d) => Math.abs(d.v))),
+    upN: up.length, upSum: up.reduce((t, d) => t + d.v, 0),
+    downN: down.length, downSum: down.reduce((t, d) => t + d.v, 0),
+    label: new Date(Date.UTC(y, mo, 1)).toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
+function PnlCalendar({ series, joined }: { series: ProfileData['pnl_series']; joined: string }) {
+  // the series is a running total at the end of each day something was sold; a day's P&L is the step from the day before
+  const daily = useMemo(() => {
+    const m = new Map<string, number>();
+    let prev = 0;
+    for (const s of series) {
+      const v = Number(s.pnl);
+      m.set(s.d.slice(0, 10), v - prev);
+      prev = v;
+    }
+    return m;
+  }, [series]);
+  const [month, setMonth] = useState(monthIndex(new Date()));
+  const m = monthView(daily, month);
+  const dlg = useRef<HTMLDialogElement>(null);
+  const nav = (
+    <div className="pf-month">
+      <button aria-label="Previous month" disabled={month <= monthIndex(new Date(joined))} onClick={() => setMonth(month - 1)}>‹</button>
+      <span key={month} className="swap-in">{m.label}</span>
+      <button aria-label="Next month" disabled={month >= monthIndex(new Date())} onClick={() => setMonth(month + 1)}>›</button>
+    </div>
+  );
+  const summary = (
+    <div className="pf-cal-sum">
+      <div className="pf-cal-line">
+        <span className={`pf-cal-total num ${tone(m.upSum + m.downSum) ?? ''}`}><Money v={m.upSum + m.downSum} signed /></span>
+        <span className="pf-cal-split num">
+          <span className="up" title="Green days and what they banked">{m.upN} / <Money v={m.upSum} signed compact /></span>
+          <span className="down" title="Red days and what they lost">{m.downN} / <Money v={m.downSum} signed compact /></span>
+        </span>
+      </div>
+      <div className={`pf-wl-bar${m.upN + m.downN ? '' : ' none'}`} aria-hidden>
+        <i className="up" style={{ flexGrow: m.upSum }} />
+        <i className="down" style={{ flexGrow: -m.downSum }} />
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <div className="pf-card-head">
+        <h2>PnL calendar</h2>
+        <div className="pf-cal-tools">
+          {nav}
+          <button className="pf-icon-btn" aria-label="Open the calendar full size" onClick={() => dlg.current?.showModal()}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+          </button>
+        </div>
+      </div>
+      {summary}
+      <div className="pf-cal-box"><CalGrid key={month} m={m} /></div>
+      <dialog ref={dlg} className="pf-dialog" onClick={(e) => e.target === dlg.current && dlg.current.close()}>
+        <div className="pf-dialog-in">
+          <div className="pf-card-head">
+            <h2>PnL calendar <span className="muted pf-head-note">UTC</span></h2>
+            <div className="pf-cal-tools">
+              {nav}
+              <button className="pf-icon-btn" aria-label="Close" onClick={() => dlg.current?.close()}>✕</button>
+            </div>
+          </div>
+          {summary}
+          <CalGrid key={month} m={m} big />
+          <p className="pf-cal-foot muted">
+            Current winning streak <b className="num">{m.current}d</b> · Best this month <b className="num">{m.best}d</b>
+          </p>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function CalGrid({ m, big = false }: { m: ReturnType<typeof monthView>; big?: boolean }) {
+  return (
+    <div className={`pf-cal swap-in${big ? ' big' : ''}`} role="grid" aria-label={`Banked profit by day, ${m.label}`}>
+      {WEEKDAYS.map((w, i) => <span key={i} className="pf-cal-wd" aria-hidden>{w}</span>)}
+      {Array.from({ length: 42 }, (_, i) => {
+        const d = m.days[i - m.lead];
+        if (!d) return <span key={i} className="pf-day blank" aria-hidden />;
+        return (
+          <div
+            key={i}
+            role="gridcell"
+            className={`pf-day${d.future ? ' future' : ''}${d.today ? ' today' : ''}${d.v ? (d.v > 0 ? ' up' : ' down') : ''}`}
+            style={d.v ? ({ '--a': Math.abs(d.v) / m.max } as React.CSSProperties) : undefined}
+          >
+            <span className="pf-day-n">{d.n}</span>
+            {d.v ? <span className="pf-day-v num"><Money v={d.v} signed compact /></span> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Days they traded over the last weeks, with their streaks; hovering a day names it in the line underneath. */
+function Streak({ days, trades }: { days: ProfileData['activity']; trades: number }) {
+  // as many weeks as fit with square cells: the grid's height sets the cell size, its width how many weeks show
+  const box = useRef<HTMLDivElement>(null);
+  const [WEEKS, setWeeks] = useState(20);
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e!.contentRect;
+      const cell = (h - 18) / 7;
+      if (cell >= 6) setWeeks(Math.max(8, Math.min(53, Math.floor((w + 3) / (cell + 3)))));
+    });
+    ro.observe(box.current!);
+    return () => ro.disconnect();
+  }, []);
+  const counts = new Map(days.map((d) => [d.d.slice(0, 10), d.n]));
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const end = new Date(today);
+  end.setUTCDate(end.getUTCDate() + (6 - ((end.getUTCDay() + 6) % 7))); // the Sunday ending this week
+  const cells: { key: string; n: number; future: boolean }[] = [];
+  for (let i = WEEKS * 7 - 1; i >= 0; i--) {
+    const d = new Date(end);
+    d.setUTCDate(end.getUTCDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    cells.push({ key, n: counts.get(key) ?? 0, future: d > today });
+  }
+  const past = cells.filter((c) => !c.future);
+  let best = 0, run = 0;
+  for (const c of past) { run = c.n ? run + 1 : 0; best = Math.max(best, run); }
+  let current = 0;
+  for (let i = past.length - 1; i >= 0; i--) {
+    if (past[i]!.n) current++;
+    else if (i < past.length - 1) break; // today can still be empty without breaking the streak
+  }
+  const level = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 10 ? 3 : 4);
+  const [hover, setHover] = useState<(typeof cells)[number] | null>(null);
+  return (
+    <>
+      <div className="pf-card-head"><h2><span className="pf-fire" aria-hidden>🔥</span> Trading streak</h2><span className="muted pf-head-note">Last {WEEKS} weeks</span></div>
+      <dl className="pf-streak-stats">
+        <div><dt>Current</dt><dd className="num">{current}d</dd></div>
+        <div><dt>Best</dt><dd className="num">{best}d</dd></div>
+        <div><dt>Trades</dt><dd className="num">{trades}</dd></div>
+      </dl>
+      <div className="pf-heat" ref={box} style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} onMouseLeave={() => setHover(null)}>
+        {cells.map((c) => (
+          <i key={c.key} className={c.future ? 'future' : `l${level(c.n)}${hover?.key === c.key ? ' on' : ''}`} onMouseEnter={() => !c.future && setHover(c)} />
+        ))}
+      </div>
+      <p className="pf-heat-line">
+        {hover ? (
+          <span key={hover.key} className="swap-in">
+            {new Date(hover.key).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}: <b className="num">{hover.n} trade{hover.n === 1 ? '' : 's'}</b>
+          </span>
+        ) : (
+          <span className="pf-legend muted">Fewer <i className="l0" /><i className="l1" /><i className="l2" /><i className="l3" /><i className="l4" /> More</span>
+        )}
+      </p>
+    </>
+  );
+}
+
+const RANGES = [{ k: '7D', days: 7 }, { k: '30D', days: 30 }, { k: 'All', days: 0 }] as const;
 const DAY = 86_400_000;
 const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
 
@@ -351,18 +714,20 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
               </linearGradient>
             </defs>
             {ticks.map((v) => <line key={v} className={v === 0 ? 'pf-zero' : 'pf-gridline'} x1="0" x2={W} y1={y(v)} y2={y(v)} />)}
+            <g key={range} className="swap-in">
             {h && <line className="pf-guide" x1={x(hover!)} x2={x(hover!)} y1={TOP} y2={TOP + H} />}
             <path d={`${line}L${W},${TOP + H}L0,${TOP + H}Z`} fill={`url(#${id})`} />
             <path className="pf-line" d={line} fill="none" stroke={color} />
             {pts.length <= 31 && xy.map((p, i) => <circle key={i} className="pf-dot" cx={p.x} cy={p.y} r={3.5} stroke={color} />)}
+            </g>
             {h && <circle className="pf-dot-on" cx={x(hover!)} cy={y(h.v)} r={6} fill={color} />}
           </svg>
         )}
         {ticks.map((v) => (
-          <span key={v} className="pf-axis num" style={{ top: y(v) }}><Money v={v} compact /></span>
+          <span key={`${range}${v}`} className="pf-axis num swap-in" style={{ top: y(v) }}><Money v={v} compact /></span>
         ))}
         {pts.map((q, i) => labelAt.has(i) && (
-          <span key={q.t} className="pf-xlab" style={{ left: x(i) }}>{fmt(q.t)}</span>
+          <span key={`${range}${q.t}`} className="pf-xlab swap-in" style={{ left: x(i) }}>{fmt(q.t)}</span>
         ))}
         {h && (
           <div className="pf-tip" style={{ left: Math.min(Math.max(x(hover!), 90), W - 90), top: Math.max(TOP, y(h.v) - 92) }}>
@@ -372,194 +737,6 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
           </div>
         )}
         {series.length === 0 && <p className="pf-chart-empty">The line starts moving with the first coin sold.</p>}
-      </div>
-    </>
-  );
-}
-
-function TopTrades({ best, worst }: { best: Close[]; worst: Close[] }) {
-  const coin = useCoin();
-  const [view, setView] = useState<'best' | 'worst'>('best');
-  const rows = view === 'best' ? best : worst;
-  const max = Math.max(1, ...rows.map((r) => Math.abs(Number(r.realised_lamports))));
-  return (
-    <>
-      <div className="pf-card-head">
-        <h2>Top trades</h2>
-        <div className="pf-seg" role="tablist" aria-label="Show">
-          <button role="tab" aria-selected={view === 'best'} onClick={() => setView('best')}>Wins</button>
-          <button role="tab" aria-selected={view === 'worst'} onClick={() => setView('worst')}>Losses</button>
-        </div>
-      </div>
-      {rows.length === 0 ? (
-        <p className="pf-empty">{view === 'best' ? 'No winning sells yet.' : 'No losing sells yet.'} Each coin shows here once it’s sold.</p>
-      ) : (
-        <ol className="pf-trades">
-          {rows.map((r, i) => {
-            const v = Number(r.realised_lamports);
-            return (
-              <li key={r.address}>
-                <span className="pf-place num">{i + 1}</span>
-                <CoinPic chain={coin.chain} address={r.address} symbol={r.symbol ?? '?'} size={34} />
-                <span className="pf-coin">
-                  <a href={coin.url(r.address)} target="_blank" rel="noopener noreferrer">{name(r)}</a>
-                  <span className="muted">Sold {new Date(r.sold_at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</span>
-                </span>
-                <span className="pf-amt">
-                  <b className={`num ${tone(v) ?? ''}`}><Money v={v} signed /></b>
-                  <span className={`num ${tone(r.return_pct) ?? ''}`}>{pct(r.return_pct, 0)}</span>
-                </span>
-                <span className={`pf-bar ${tone(v) ?? ''}`} style={{ width: `${(100 * Math.abs(v)) / max}%` }} aria-hidden />
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </>
-  );
-}
-
-function TopCoins({ coins }: { coins: Style['top_coins'] }) {
-  const coin = useCoin();
-  return (
-    <>
-      <div className="pf-card-head"><h2>Most traded</h2><span className="muted pf-head-note">Banked profit</span></div>
-      {!coins?.length ? (
-        <p className="pf-empty">Their most traded coins show here after a few trades.</p>
-      ) : (
-        <ol className="pf-trades">
-          {coins.map((c) => {
-            const v = Number(c.realised_lamports);
-            return (
-              <li key={c.address}>
-                <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} />
-                <span className="pf-coin">
-                  <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
-                  <span className="muted">{c.trades} trades · <Money v={Number(c.volume_lamports)} /> volume</span>
-                </span>
-                <b className={`num ${tone(v) ?? ''}`}>{v ? <Money v={v} signed /> : '–'}</b>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </>
-  );
-}
-
-function Book({ holdings, values, rounds }: { holdings: Holding[]; values: Record<string, number | null | undefined>; rounds: Round[] }) {
-  const coin = useCoin();
-  const [tab, setTab] = useState<'holding' | 'history'>(holdings.length ? 'holding' : 'history');
-  return (
-    <>
-      <div className="pf-card-head">
-        <div className="pf-seg" role="tablist">
-          <button role="tab" aria-selected={tab === 'holding'} onClick={() => setTab('holding')}>Holding <span className="pf-count">{holdings.length}</span></button>
-          <button role="tab" aria-selected={tab === 'history'} onClick={() => setTab('history')}>Trade history</button>
-        </div>
-      </div>
-      {tab === 'holding' ? (
-        holdings.length === 0 ? (
-          <p className="pf-empty">Not holding any coins right now.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="data pf-table">
-              <thead><tr><th>Coin</th><th className="r">Paid</th><th className="r" title="What selling all of it would return now">Worth now</th><th className="r">Profit</th></tr></thead>
-              <tbody>
-                {holdings.map((h) => {
-                  const v = values[h.address];
-                  const cost = Number(h.cost_lamports);
-                  const pnl = v == null ? null : v - cost;
-                  return (
-                    <tr key={h.address}>
-                      <td>
-                        <span className="pf-coin-cell">
-                          <CoinPic chain={coin.chain} address={h.address} symbol={h.symbol ?? '?'} />
-                          <span>
-                            <a href={coin.url(h.address)} target="_blank" rel="noopener noreferrer">{name(h)}</a>
-                            <span className="muted">{qty(Number(h.qty_atoms) / 10 ** (h.decimals ?? 6))} held · {age((Date.now() - new Date(h.opened_at).getTime()) / 1000)}</span>
-                          </span>
-                        </span>
-                      </td>
-                      <td className="r num"><Money v={cost} /></td>
-                      <td className="r num">{v === undefined ? '…' : v === null ? '–' : <Money v={v} />}</td>
-                      <td className={`r num ${tone(pnl) ?? ''}`}>
-                        {pnl == null ? '–' : <><Money v={pnl} signed /><span className="pf-table-sub">{pct((100 * pnl) / cost, 0)}</span></>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )
-      ) : (
-        <RoundsTable rounds={rounds} />
-      )}
-    </>
-  );
-}
-
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const monthIndex = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
-
-/** Banked profit per day (UTC), a month at a time: green and red days, brighter for bigger moves. */
-function PnlCalendar({ series, joined }: { series: ProfileData['pnl_series']; joined: string }) {
-  // the series is a running total at the end of each day something was sold; a day's P&L is the step from the day before
-  const daily = useMemo(() => {
-    const m = new Map<string, number>();
-    let prev = 0;
-    for (const s of series) {
-      const v = Number(s.pnl);
-      m.set(s.d.slice(0, 10), v - prev);
-      prev = v;
-    }
-    return m;
-  }, [series]);
-  const now = new Date();
-  const [month, setMonth] = useState(monthIndex(now));
-  const y = Math.floor(month / 12), mo = month % 12;
-  const lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7; // Monday first
-  const count = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
-  const today = now.toISOString().slice(0, 10);
-  const days = Array.from({ length: count }, (_, i) => {
-    const key = `${y}-${String(mo + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
-    return { n: i + 1, key, v: daily.get(key), future: key > today };
-  });
-  const moves = days.map((d) => d.v ?? 0);
-  const max = Math.max(1, ...moves.map(Math.abs));
-  const total = moves.reduce((t, v) => t + v, 0);
-  const wins = moves.filter((v) => v > 0).length, losses = moves.filter((v) => v < 0).length;
-  const label = new Date(Date.UTC(y, mo, 1)).toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-  return (
-    <>
-      <div className="pf-card-head">
-        <h2>PnL calendar</h2>
-        <div className="pf-month">
-          <button aria-label="Previous month" disabled={month <= monthIndex(new Date(joined))} onClick={() => setMonth(month - 1)}>‹</button>
-          <span>{label}</span>
-          <button aria-label="Next month" disabled={month >= monthIndex(now)} onClick={() => setMonth(month + 1)}>›</button>
-        </div>
-      </div>
-      <div className="pf-cal" role="grid" aria-label={`Banked profit by day, ${label}`}>
-        {WEEKDAYS.map((w, i) => <span key={i} className="pf-cal-wd" aria-hidden>{w}</span>)}
-        {Array.from({ length: lead }, (_, i) => <span key={`e${i}`} aria-hidden />)}
-        {days.map((d) => (
-          <div
-            key={d.key}
-            role="gridcell"
-            className={`pf-day${d.future ? ' future' : ''}${d.key === today ? ' today' : ''}${d.v ? (d.v > 0 ? ' up' : ' down') : ''}`}
-            style={d.v ? ({ '--a': Math.abs(d.v) / max } as React.CSSProperties) : undefined}
-          >
-            <span className="pf-day-n">{d.n}</span>
-            {d.v ? <span className="pf-day-v num"><Money v={d.v} signed compact /></span> : null}
-          </div>
-        ))}
-      </div>
-      <div className="pf-cal-foot">
-        <span className={`num ${tone(total) ?? ''}`}>{total ? <Money v={total} signed /> : <Money v={0} />}</span>
-        <span className="num"><b className="up">{wins}W</b> / <b className="down">{losses}L</b></span>
       </div>
     </>
   );
