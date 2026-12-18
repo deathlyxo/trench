@@ -44,7 +44,7 @@ describe('readPrice', () => {
   });
 
   it('skips an emptied pool and takes GeckoTerminal\'s busiest pool, market cap from price x supply', async () => {
-    const empty = pair({ liquidity: undefined, priceNative: '1e-15', priceUsd: '2e-12', fdv: 0.002, marketCap: 0.002 }); // supply still 1B
+    const empty = pair({ liquidity: undefined, priceNative: '1e-10', priceUsd: '2e-7', fdv: 200, marketCap: 200 }); // supply still 1B
     serve([empty], [
       { relationships: { base_token: { data: { id: `robinhood_${COIN}` } }, dex: { data: { id: 'quiet-dex' } } },
         attributes: { address: '0xquiet', base_token_price_usd: '0.0001', base_token_price_native_currency: '0.00000005', reserve_in_usd: '50000', fdv_usd: '100000', volume_usd: { h24: '10' } } },
@@ -56,5 +56,17 @@ describe('readPrice', () => {
     expect(r.source).toBe('geckoterminal');
     expect(r.pair).toBe('0xbusy');
     expect(r.mcapUsd).toBeCloseTo(300_000, -2); // 0.0003 x 1B, not 310M
+  });
+
+  it('ignores the supply of a dead listing whose market cap DexScreener rounded to the cent', async () => {
+    // live case (OLLIE): $0.02544 shown as $0.03 made the supply 1.179B instead of 1B, every market cap 18% high
+    const coin = '0x5190000000000000000000000000000000000001'; // own coin: GeckoTerminal answers are cached per coin
+    const dead = pair({ baseToken: { address: coin }, dexId: 'meteoradbc', liquidity: undefined, priceNative: '4.511e-13', priceUsd: '2.544e-11', fdv: 0.03, marketCap: 0.03 });
+    serve([dead], [
+      { relationships: { base_token: { data: { id: `robinhood_${coin}` } }, dex: { data: { id: 'live-dex' } } },
+        attributes: { address: '0xlive', base_token_price_usd: '0.0000581', base_token_price_native_currency: '0.00000003', reserve_in_usd: '15000', fdv_usd: '58100', volume_usd: { h24: '90000' } } },
+    ]);
+    const r = (await readPrice('robinhood', coin))!;
+    expect(r.mcapUsd).toBeCloseTo(58_100, -1); // 0.0000581 x 1B
   });
 });

@@ -44,7 +44,9 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
 Freshest first: Solana pump.fun curve (also curves quoted in other tokens, e.g. NVDAx) and PumpSwap pools read from the
 chain; BSC/RH busiest v2/v3 pool against BNB/ETH read from the chain; then DexScreener with its price checked against
 its reserves (it is sometimes off by a decimals factor) and pools without liquidity skipped; then GeckoTerminal's
-busiest pool (market cap = price × circulating supply). Uniswap v4 pools (RH) can't be read on chain: listings only.
+busiest pool (market cap = price × circulating supply). Circulating supply is market cap ÷ price of a DexScreener
+listing, but only one listed at $100 or more: DexScreener rounds market cap to the cent, so a dead listing at $0.03
+gave OLLIE a 1.18B supply and every market cap 18% high (fixed 18 Dec 2026). Uniswap v4 pools (RH) can't be read on chain: listings only.
 Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test.ts`.
 
 ## Server (Supabase)
@@ -83,6 +85,7 @@ Realtime for your own trades, 15 s polling otherwise).
 
 ## Open items
 
+- **Redeploy `record-trade`** so the server's check uses the supply fix (18 Dec 2026): `npx.cmd --yes supabase@3.6.0 functions deploy record-trade --use-api --yes`.
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
 - Not available from free sources: Phishing, Pro traders; BSC/RH bundlers/snipers (Solana only for now).

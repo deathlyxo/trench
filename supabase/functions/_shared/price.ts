@@ -41,6 +41,8 @@ const PUMP_SUPPLY = 1e9; // every pump.fun coin mints exactly 1B tokens
 /** Least SOL a pool named by the extension must hold: a tiny pool picked by the client could be pushed around. Pools
  * found on DexScreener or GeckoTerminal are read whatever their size: a drained pool's real state beats a stale listing. */
 export const MIN_POOL_SOL = 5;
+/** A listed market cap below this is too rounded to give the supply (cent rounding: at most 0.005% off from $100). */
+const MIN_LISTED_MCAP = 100;
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const same = (chain: PriceChain, a: string, b: string) => (chain === 'solana' ? a === b : a.toLowerCase() === b.toLowerCase());
@@ -298,8 +300,9 @@ export async function readPrice(chain: PriceChain, address: string, opts: { pair
   const pairs = opts.pairs ?? (await getJson(`https://api.dexscreener.com/tokens/v1/${NETWORK[chain].ds}/${address}`).catch(() => []));
   const mine = (Array.isArray(pairs) ? pairs : []).filter((p: any) => same(chain, p?.baseToken?.address ?? '', address));
   // circulating supply from any listed pair: market cap / price holds even when DexScreener's decimals are off (both
-  // scale together); totalSupply would count burned and locked tokens (seen: CAKE at $8.3B instead of $460M)
-  const listed = mine.find((p: any) => n(p.marketCap ?? p.fdv) > 0 && n(p.priceUsd) > 0);
+  // scale together); totalSupply would count burned and locked tokens (seen: CAKE at $8.3B instead of $460M).
+  // Not from a dead listing: DexScreener rounds market cap to the cent, so $0.02544 shows as $0.03 (seen: OLLIE 18% high)
+  const listed = mine.find((p: any) => n(p.marketCap ?? p.fdv) >= MIN_LISTED_MCAP && n(p.priceUsd) > 0);
   const supply = listed ? n(listed.marketCap ?? listed.fdv) / n(listed.priceUsd) : null;
   if (chain === 'solana' && nUsd > 0) {
     const ps = mine.filter((p: any) => p.dexId === 'pumpswap').sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
