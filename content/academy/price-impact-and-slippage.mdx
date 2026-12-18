@@ -1,0 +1,45 @@
+# Price impact and slippage
+
+Once a token leaves the curve, you trade against a pool. A pool has no order book, just a formula. Learn it and you'll see why big orders hurt, thin coins trap you and transactions fail.
+
+## The pool formula
+
+Most memecoin pools are **constant-product** pools. The pool holds two piles, SOL and the token, and keeps one rule: the SOL amount times the token amount stays the same. Written down, that's **x · y = k**.
+
+When you buy, you add SOL and take tokens out. The pool then works out how many tokens it can give you while keeping k the same.
+
+## A worked example
+
+A pool holds 10 SOL and 1,000,000 tokens. So k = 10,000,000, and the price is 10 ÷ 1,000,000 = 0.00001 SOL per token.
+
+You buy with 1 SOL (ignore fees for now):
+
+- The pool now has 11 SOL.
+- To keep k, it can only hold 10,000,000 ÷ 11 ≈ 909,091 tokens.
+- So you get about 90,909 tokens.
+
+At the old price, 1 SOL would have bought 100,000 tokens. You got about 9% fewer, because your own buy pushed the price up as it filled. The new price is 11 ÷ 909,091 ≈ 0.0000121, about **21% higher** than before you bought.
+
+Now try 0.1 SOL into the same pool. You'd move the price about 2%. Same coin, same pool, ten times smaller order, roughly a tenth of the damage.
+
+## Price impact and slippage are different things
+
+**Price impact** is how far your own order moves the price. It's set by your size and the pool's depth, and you can see it before you trade. The Trench panel shows it in the preview.
+
+**Slippage tolerance** is a limit you set: how much worse than the quoted price you'll accept by the time your order lands. Other people trade between your click and your fill, so the price can move. If it moves past your limit, the transaction fails rather than fill badly.
+
+Set it too tight and fast-moving coins fail again and again, each failure still costing network fees. Set it too loose and you can be filled at a terrible price.
+
+## Your sell pushes the price down
+
+Selling is the same formula in reverse: you add tokens and take SOL out, so the price falls as your sale fills. In a thin pool, a big position can't be sold at the price on screen. You're stuck choosing between selling in pieces or taking a large hit.
+
+## Sandwiches
+
+Bots watch for pending orders with loose slippage. They buy just before yours, so you fill at a higher price, then sell straight after into the price you pushed up. That's a **sandwich**, one kind of **MEV** (value taken by reordering transactions). The defence is sensible slippage and orders sized for the pool.
+
+**Check:** if the preview shows more than a few percent impact, the order is too big for the pool.
+
+<Mission>
+On one token, type three order sizes into the Trench panel (0.1, 0.5 and 2 SOL) and write down the price impact the preview shows for each. Don't place the big one. Then make a 0.1 SOL paper buy, sell it, and compare what you got back to what you paid.
+</Mission>

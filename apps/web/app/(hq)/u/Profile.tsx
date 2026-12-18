@@ -12,6 +12,9 @@ import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { niceScale, smoothPath } from '../../../lib/chart';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
+import { useMe } from '../../../lib/useMe';
+import { readStreak } from '../../../lib/streak';
+import { isCertified } from '../../../lib/camp';
 import { DEMO, DEMO_STYLE } from './demo';
 
 type Trade = {
@@ -135,6 +138,10 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
   const s = p.stats;
   const realised = Number(p.realised_lamports);
   const coin = useCoin();
+  const me = useMe();
+  // shortcut: Boot Camp progress lives in this browser, so only you see your own border; move to a progress table to show it to everyone.
+  const [cert, setCert] = useState(false);
+  useEffect(() => setCert(isCertified(readStreak().done) && (me?.handle === p.handle || location.search.includes('demo'))), [me, p.handle]);
   const values = useHoldingValues(p.holdings, coin.chain);
   const settled = p.holdings.every((h) => values[h.address] !== undefined);
   const unrealised = p.holdings.reduce((t, h) => (values[h.address] == null ? t : t + values[h.address]! - Number(h.cost_lamports)), 0);
@@ -161,9 +168,9 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
           <div className="pf-head">
             {avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className="pf-avatar" src={avatar} alt="" referrerPolicy="no-referrer" />
+              <img className={`pf-avatar${cert ? ' certified' : ''}`} src={avatar} alt="" referrerPolicy="no-referrer" />
             ) : (
-              <div className="pf-avatar" aria-hidden>{p.handle[0]!.toUpperCase()}</div>
+              <div className={`pf-avatar${cert ? ' certified' : ''}`} aria-hidden>{p.handle[0]!.toUpperCase()}</div>
             )}
             <div className="pf-name">
               <h1>{p.handle}</h1>

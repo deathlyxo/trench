@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import LessonDone from '../../../../components/LessonDone';
+import Quiz, { type Question } from '../../../../components/Quiz';
+import { worldOf } from '../../../../lib/camp';
+import quizzes from '../../../../../../content/academy/quizzes.json';
 import lessons from '../../../../../../content/academy/lessons.json';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -29,12 +31,12 @@ export default async function Lesson({ params }: Props) {
   return (
     <div className="lesson">
       <p className="lesson-meta">
-        <Link href="/academy/">Boot Camp</Link>, lesson {i + 1} of {lessons.length}, {lessons[i]!.minutes} min
+        <Link href="/academy/">Boot Camp</Link> · {worldOf(slug)?.name} · lesson {i + 1} of {lessons.length} · {lessons[i]!.minutes} min
       </p>
       <article className="prose">
         <Content />
       </article>
-      <LessonDone slug={slug} next={next && { slug: next.slug, title: next.title }} />
+      <Quiz slug={slug} questions={(quizzes as Record<string, Question[]>)[slug] ?? []} next={next && { slug: next.slug, title: next.title }} />
       <nav className="lesson-nav" aria-label="Lessons">
         {prev && (
           <Link href={`/academy/${prev.slug}/`}>

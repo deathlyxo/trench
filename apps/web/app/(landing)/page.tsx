@@ -40,8 +40,8 @@ export default function Home() {
         <div className="band-head">
           <h2>Boot Camp</h2>
           <p>
-            Six short lessons, one stop at a time. Finish one a day to keep your streak alive. Each ends in a mission
-            you complete by paper trading.
+            Sixteen lessons across four worlds, from your first trade to reading wallets. Each ends in a quiz, and
+            passing them all makes you a Certified Degen. Here is the first world.
           </p>
           <Link href="/academy/" className="btn btn-glass">Open Boot Camp</Link>
         </div>

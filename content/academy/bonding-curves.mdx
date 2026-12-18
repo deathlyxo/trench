@@ -1,0 +1,41 @@
+# Bonding curves
+
+Most Solana memecoins spend their first hours on a launchpad's bonding curve, not in a normal trading pool. If you trade new launches, you're trading the curve.
+
+## The curve is the seller
+
+When a token launches on a launchpad like Pump.fun, its supply is held by the launchpad's program. When you buy, you buy tokens straight from the curve. When you sell, you sell them back to it.
+
+The **bonding curve** is the formula that sets the price. The fewer tokens left on the curve, the higher the price of the next one. So every buy pushes the price up a little, and every sell pushes it down by the same rule.
+
+## Why early buyers pay less
+
+Picture the first and the hundredth buyer each spending 1 SOL. The first buyer gets a large pile of tokens at the bottom of the curve. By the time the hundredth buyer arrives, the earlier 99 have pushed the price up, so the same 1 SOL buys far fewer tokens.
+
+That's the appeal and the danger: if you arrive late, you're the exit for someone who arrived early. It's also why bots race to buy in the very first block.
+
+## Graduation ("bonding")
+
+The curve only sells part of the supply. Once enough SOL has been paid in and that part is sold, the token **graduates** (traders say it has "bonded"). The SOL collected and the remaining tokens move into a regular **AMM pool**, the kind covered in the next lesson, and the token starts trading there like any other.
+
+The exact amount and the pool it moves to vary by launchpad and change over time. The mechanism is what matters: fill the curve, move to a pool.
+
+## Most coins never get there
+
+Only a small fraction of launches ever fill their curve. Most get a burst of buys, stall, and slowly bleed as early buyers sell back into the curve. With no one left to buy, the price drifts down to almost nothing. Nobody rugged it; attention just never arrived.
+
+**Check:** the curve progress bar on Pump.fun or a terminal shows how far a token is from graduating. A coin stuck at the same progress for an hour is usually a coin people have stopped watching.
+
+## The graduation moment is wild
+
+Graduation is one of the most volatile moments in a token's life.
+
+- Traders who bought on the curve to "ride the bond" often sell the moment it lands in the pool.
+- The token suddenly appears on screeners and in more bots, so a new crowd arrives at the same time.
+- Snipers and the dev may dump into that new crowd.
+
+The result is often a sharp spike and a sharp drop within minutes. A token that just graduated isn't safer than one on the curve, just a new crowd to sell to.
+
+<Mission>
+Find a token that's past halfway on its bonding curve and don't buy it. Watch it for 30 minutes with the Trench panel open. Did it graduate? If it did, what happened to the price in the five minutes after? If you want to trade it, size at 1% of your balance and set your exit before you click.
+</Mission>

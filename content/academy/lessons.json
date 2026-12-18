@@ -1,8 +1,18 @@
 [
-  { "slug": "what-is-a-memecoin", "title": "What you're actually buying", "minutes": 4, "summary": "A memecoin is a token with no cash flows, just attention. Here's how one is born on a launchpad and why most die within a day." },
-  { "slug": "reading-a-token", "title": "Reading a token", "minutes": 6, "summary": "Market cap, liquidity, age and order flow: the four numbers to check before every trade, and what each one warns you about." },
-  { "slug": "scams-and-rugs", "title": "Scams and rugs", "minutes": 5, "summary": "Honeypots, freeze authority, bundled supply and dev dumps. How each scam works and the checks that catch it." },
-  { "slug": "risk-and-sizing", "title": "Risk and sizing", "minutes": 5, "summary": "Why the size of a trade matters more than the coin you pick, and a simple rule for how much to put in." },
-  { "slug": "entries-and-exits", "title": "Entries and exits", "minutes": 6, "summary": "Buying after the pump, never selling, selling too early: the timing mistakes that empty accounts, and a plan that avoids them." },
-  { "slug": "your-first-paper-trade", "title": "Your first paper trade", "minutes": 5, "summary": "Install the panel, open a token, check it, size it and place a paper trade. Then watch it land on your HQ portfolio." }
+  {"slug":"what-is-a-memecoin","title":"What you're actually buying","minutes":4,"summary":"A memecoin is a token with no cash flows, just attention. Here's how one is born on a launchpad and why most die within a day.","world":"trench-town"},
+  {"slug":"wallets-and-terminals","title":"Wallets and terminals","minutes":5,"summary":"What a wallet and seed phrase are, the difference between launchpads, screeners and trading terminals, and why fast terminals exist.","world":"trench-town"},
+  {"slug":"reading-a-token","title":"Reading a token","minutes":6,"summary":"Market cap, liquidity, age and order flow: the four numbers to check before every trade, and what each one warns you about.","world":"trench-town"},
+  {"slug":"your-first-paper-trade","title":"Your first paper trade","minutes":5,"summary":"Install the panel, open a token, check it, size it and place a paper trade. Then watch it land on your HQ portfolio.","world":"trench-town"},
+  {"slug":"bonding-curves","title":"Bonding curves","minutes":5,"summary":"How a launchpad prices a brand-new coin, why early buyers pay less, and what happens when a coin graduates to a real pool.","world":"pump-valley"},
+  {"slug":"price-impact-and-slippage","title":"Price impact and slippage","minutes":6,"summary":"How a pool sets the price, why your own order moves it, and how slippage settings turn into failed trades or bad fills.","world":"pump-valley"},
+  {"slug":"holders-and-order-flow","title":"Holders and order flow","minutes":5,"summary":"Reading the holder list and the buys and sells: who owns the supply, and whether demand is many people or a few.","world":"pump-valley"},
+  {"slug":"narratives-and-metas","title":"Narratives and metas","minutes":5,"summary":"Why attention moves prices, how themes rotate through the market, and the difference between being early and chasing.","world":"pump-valley"},
+  {"slug":"scams-and-rugs","title":"Scams and rugs","minutes":5,"summary":"Honeypots, freeze authority, bundled supply and dev dumps. How each scam works and the checks that catch it.","world":"rug-swamp"},
+  {"slug":"bundles-and-snipers","title":"Bundles and snipers","minutes":5,"summary":"Supply grabbed in the first seconds by a handful of wallets, how to spot it, and why it is waiting to be sold on you.","world":"rug-swamp"},
+  {"slug":"fake-volume","title":"Fake volume","minutes":5,"summary":"Wash trading, volume bots and paid trending slots, and how to tell real demand from a staged one.","world":"rug-swamp"},
+  {"slug":"social-traps","title":"Social traps","minutes":5,"summary":"Paid calls, fake contract addresses, alpha groups and wallet drainers: the scams that work on people, not code.","world":"rug-swamp"},
+  {"slug":"risk-and-sizing","title":"Risk and sizing","minutes":5,"summary":"Why the size of a trade matters more than the coin you pick, and a simple rule for how much to put in.","world":"whale-peaks"},
+  {"slug":"entries-and-exits","title":"Entries and exits","minutes":6,"summary":"Buying after the pump, never selling, selling too early: the timing mistakes that empty accounts, and a plan that avoids them.","world":"whale-peaks"},
+  {"slug":"tracking-wallets","title":"Tracking wallets","minutes":6,"summary":"Following smart and KOL wallets as information, not signals, and why copying them usually means buying their exit.","world":"whale-peaks"},
+  {"slug":"trading-psychology","title":"Trading psychology","minutes":6,"summary":"FOMO, revenge trading and tilt, and the habits that keep a bad day from becoming a blown account.","world":"whale-peaks"}
 ]

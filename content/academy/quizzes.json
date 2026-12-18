@@ -1,0 +1,418 @@
+{
+  "what-is-a-memecoin": [
+    {
+      "q": "What sets the price of a memecoin?",
+      "options": ["The profits of the company behind it", "How many people want to buy it right now compared with how many want to sell", "A fixed price chosen by the launchpad", "The number of tokens the creator minted"],
+      "answer": 1,
+      "why": "A memecoin pays nothing and has no product behind it, so its price comes only from buying versus selling pressure, which follows attention."
+    },
+    {
+      "q": "A new token on Pump.fun is still on its bonding curve. What happens to the price when someone buys?",
+      "options": ["It goes up the curve", "It stays the same until the token graduates", "It goes down, because supply is released"],
+      "answer": 0,
+      "why": "The bonding curve sets price from how much SOL has been paid in, so every buy pushes the price up and every sell pushes it back down."
+    },
+    {
+      "q": "Which of these is often on the other side of a beginner's memecoin buy?",
+      "options": ["A dev, sniper or earlier buyer looking for an exit", "The launchpad, which guarantees a buyback", "A market maker paid to keep the price stable", "Nobody, because new tokens are minted for each buyer"],
+      "answer": 0,
+      "why": "Someone sells to you on every buy, and in memecoins that is often the creator, bots that bought in the first block, or earlier buyers sitting on gains."
+    },
+    {
+      "q": "Why does Trench use paper money?",
+      "options": ["Real prices aren't available for memecoins", "Paper trades settle faster than real ones", "Mistakes cost nothing while prices, pools and fees are still real", "It lets you skip fees entirely"],
+      "answer": 2,
+      "why": "Paper money removes the cost of mistakes, but because the market data and fees are real, the lessons carry over."
+    }
+  ],
+  "reading-a-token": [
+    {
+      "q": "A token costs $0.00002 and has a supply of one billion. What is its market cap?",
+      "options": ["$2,000", "$200,000", "$20,000", "$2,000,000"],
+      "answer": 2,
+      "why": "Market cap is price times supply: 0.00002 × 1,000,000,000 = $20,000."
+    },
+    {
+      "q": "Why should you compare tokens by market cap rather than price per token?",
+      "options": ["Market cap tells you how much money has already gone in, whatever the supply", "Price per token is often hidden", "Cheaper tokens always grow faster", "Market cap never changes"],
+      "answer": 0,
+      "why": "A tiny price isn't cheap and a big one isn't expensive; market cap shows the real size, which is what decides how hard it is to move."
+    },
+    {
+      "q": "The panel shows 9% price impact for your order. What does that tell you?",
+      "options": ["The token is about to pump 9%", "Fees on the trade will be 9%", "Slippage should be set below 9%", "Your order is too big for the pool"],
+      "answer": 3,
+      "why": "Price impact is how far your own order moves the price. Above a few percent means the order is too large for that pool's liquidity."
+    },
+    {
+      "q": "A token is up a lot in the last hour and sellers are now piling in. What is the most likely reading?",
+      "options": ["A new wave of buyers is about to arrive", "Early buyers are taking profit, and you'd be buying from them", "The liquidity is locked so it is safe", "The token is about to graduate"],
+      "answer": 1,
+      "why": "A big hourly gain followed by heavy selling usually means earlier buyers are cashing out, and a new buyer becomes their exit."
+    }
+  ],
+  "scams-and-rugs": [
+    {
+      "q": "In a dev dump, why would a creator spread their launch buy across many fresh wallets in the same block?",
+      "options": ["To lower the network fee", "So a large holding doesn't look like one holder", "Because each wallet can only buy a small amount", "To lock the liquidity"],
+      "answer": 1,
+      "why": "Bundling the buy across many wallets hides how much supply one person controls, so buyers don't see the risk before the dump."
+    },
+    {
+      "q": "Why can't a Pump.fun creator pull the pool's liquidity?",
+      "options": ["Liquidity is refunded to buyers automatically", "Pump.fun tokens have no liquidity", "Creators are verified by Pump.fun", "The launchpad program controls the pool, not the creator"],
+      "answer": 3,
+      "why": "On Pump.fun the program holds the pool, so the liquidity rug isn't possible there. The main risk becomes the dev dump."
+    },
+    {
+      "q": "You can buy a token but your sell keeps failing. Which token setting could cause this?",
+      "options": ["Freeze authority still held by the creator", "Revoked mint authority", "A high market cap", "Low trading volume"],
+      "answer": 0,
+      "why": "Freeze authority lets the creator freeze your token account so your tokens can't move, which is one way a honeypot blocks sells."
+    },
+    {
+      "q": "What does it mean when a token's mint authority is not revoked?",
+      "options": ["The token can't be traded yet", "The pool is locked", "The creator can print more tokens and sell them", "The token has graduated"],
+      "answer": 2,
+      "why": "With mint authority, the creator can create new supply at will and dilute every holder. You want to see \"Mint revoked\"."
+    }
+  ],
+  "risk-and-sizing": [
+    {
+      "q": "You lose 50% of your account on one trade. What gain do you need to get back to even?",
+      "options": ["+50%", "+75%", "+100%", "+200%"],
+      "answer": 2,
+      "why": "Half your account has to double to get back to where you started, so a 50% loss needs +100%."
+    },
+    {
+      "q": "You have 10 paper SOL. Using the 1% to 5% rule, which buy fits?",
+      "options": ["0.3 SOL", "1 SOL", "2 SOL", "5 SOL"],
+      "answer": 0,
+      "why": "1% to 5% of 10 SOL is 0.1 to 0.5 SOL, so 0.3 SOL is inside the range."
+    },
+    {
+      "q": "Your coin is down and the reason you bought it no longer holds. What does the lesson say to do?",
+      "options": ["Buy more to average down", "Hold until it comes back", "Move the stop lower", "Sell"],
+      "answer": 3,
+      "why": "Adding to a loser to average down makes a bad trade bigger. If the reason is gone, the lesson says to sell."
+    },
+    {
+      "q": "Why does Trench rank the leaderboard by return instead of balance?",
+      "options": ["Balances are private", "So refilling paper SOL can't buy a higher rank", "Return is easier to calculate", "Balances change too often"],
+      "answer": 1,
+      "why": "Ranking by return on what you put in means a trader who grew 10 SOL to 12 beats one who refilled to reach 30. Sizing well is how you climb."
+    }
+  ],
+  "entries-and-exits": [
+    {
+      "q": "A token is up 300% in the last hour and is all over your feed. What is the main risk of buying now?",
+      "options": ["The fees are higher on popular tokens", "You become the buyer that earlier holders sell to", "The token can't be sold after a pump", "The price can't go any higher"],
+      "answer": 1,
+      "why": "People who bought before the move need someone to sell to. Buying after a big pump often makes you that someone."
+    },
+    {
+      "q": "Which three things should you decide before clicking Buy?",
+      "options": ["Who called it, when, and how many followers they have", "The token's name, ticker and image", "Your slippage, speed and wallet", "Your take-profit, where you're wrong, and when you give up"],
+      "answer": 3,
+      "why": "The lesson's exit plan has three parts: where you take profit, the price that proves you wrong, and a time limit."
+    },
+    {
+      "q": "How does the Trench leaderboard treat an open position that's up 4×?",
+      "options": ["It counts nothing until you sell", "It counts half the gain", "It counts the full 4× gain", "It counts the gain only if the token graduated"],
+      "answer": 0,
+      "why": "Only banked gains count. An open position counts as nothing until you sell it."
+    },
+    {
+      "q": "You set slippage to 1% on a fast-moving new token. What is likely to happen?",
+      "options": ["You get a perfect fill", "Bots will sandwich your order", "Your orders fail often, and you still pay network fees", "The trade fills at a 1% discount"],
+      "answer": 2,
+      "why": "Too-tight slippage makes orders fail when the price moves past the limit, and failed transactions still cost network fees."
+    }
+  ],
+  "your-first-paper-trade": [
+    {
+      "q": "What do you get when you open a Trench practice account?",
+      "options": ["A deposit address for your own SOL", "A real wallet with 10 SOL", "10 paper SOL, not connected to any wallet", "Unlimited paper SOL"],
+      "answer": 2,
+      "why": "The practice account starts with 10 paper SOL. It isn't a deposit and isn't connected to any wallet."
+    },
+    {
+      "q": "With a 10 SOL balance, why does the walkthrough pick 0.1 SOL for the first buy?",
+      "options": ["It's 1%, the careful end of the sizing rule", "It's the minimum trade size", "It avoids all fees", "Larger orders aren't allowed in practice mode"],
+      "answer": 0,
+      "why": "0.1 SOL is 1% of 10 SOL, the small end of the 1% to 5% sizing rule."
+    },
+    {
+      "q": "What should you do if the coach shows a warning before you buy?",
+      "options": ["Ignore it, it's only paper money", "Cancel and switch tokens immediately", "Increase your slippage", "Read it, then decide"],
+      "answer": 3,
+      "why": "The walkthrough says to read the warning, then decide. It's information, not an automatic block."
+    },
+    {
+      "q": "When does a trade's result count on the leaderboard?",
+      "options": ["As soon as the buy lands", "When you sell the position", "When the token graduates", "At the end of each day"],
+      "answer": 1,
+      "why": "Once you've sold, the result counts on the leaderboard, win or lose."
+    }
+  ],
+  "wallets-and-terminals": [
+    {
+      "q": "A message from \"support\" asks for your 12-word seed phrase to fix your account. What should you do?",
+      "options": ["Send only the first six words", "Refuse: anyone with the seed phrase owns the wallet", "Type it into their site, since support needs it", "Send it if the account looks verified"],
+      "answer": 1,
+      "why": "The seed phrase rebuilds your private key, so whoever has it owns your funds. No real support team ever asks for it."
+    },
+    {
+      "q": "Which kind of site is DexScreener?",
+      "options": ["A launchpad", "A trading terminal", "A wallet", "A screener"],
+      "answer": 3,
+      "why": "DexScreener lists tokens across many pools with charts and data. It's a screener, not a launchpad or a terminal."
+    },
+    {
+      "q": "What does a priority fee buy you?",
+      "options": ["A better chance of your transaction landing sooner", "Protection from rugs", "A lower platform fee", "A better price on your fill"],
+      "answer": 0,
+      "why": "When many transactions compete for a block, validators favour those paying extra, so a priority fee buys speed, not a better price."
+    },
+    {
+      "q": "What does the Trench panel need from your wallet?",
+      "options": ["Your seed phrase", "A signature on each trade", "Nothing: it never touches a wallet", "Your private key, stored locally"],
+      "answer": 2,
+      "why": "The panel paper-trades with fake SOL. It never touches a wallet and never asks for a seed phrase or key."
+    }
+  ],
+  "bonding-curves": [
+    {
+      "q": "On a bonding curve, who sells you the tokens when you buy?",
+      "options": ["The last person who sold", "The token's creator", "The launchpad's curve", "A market maker"],
+      "answer": 2,
+      "why": "The launchpad's program holds the supply, and you buy straight from the curve."
+    },
+    {
+      "q": "The first buyer and the hundredth buyer each spend 1 SOL on the curve. Who gets more tokens?",
+      "options": ["The first buyer, because the price was lower", "They get the same amount", "The hundredth buyer, because there is more liquidity", "It depends on their slippage setting"],
+      "answer": 0,
+      "why": "Each buy pushes the price up the curve, so by the hundredth buy the same SOL buys far fewer tokens."
+    },
+    {
+      "q": "What happens when a token graduates (\"bonds\")?",
+      "options": ["Trading stops for 24 hours", "All holders are paid out", "The dev's tokens are burned", "Its SOL and remaining tokens move into a regular AMM pool"],
+      "answer": 3,
+      "why": "Once the curve's portion of supply sells, the collected SOL and remaining tokens move to a normal pool where trading continues."
+    },
+    {
+      "q": "Why is the moment around graduation often so volatile?",
+      "options": ["Fees go to zero at graduation", "Curve buyers sell while a new crowd arrives from screeners and bots", "The token's supply doubles", "Prices are frozen until the pool opens"],
+      "answer": 1,
+      "why": "Traders who rode the curve take profit just as the token appears to a wider audience, and snipers or the dev may dump into it."
+    }
+  ],
+  "price-impact-and-slippage": [
+    {
+      "q": "A pool holds 10 SOL and 1,000,000 tokens. You buy with 1 SOL (ignore fees). Roughly how many tokens do you get?",
+      "options": ["100,000", "90,909", "110,000", "50,000"],
+      "answer": 1,
+      "why": "The pool keeps 10 × 1,000,000 constant. With 11 SOL it can hold about 909,091 tokens, so you receive about 90,909."
+    },
+    {
+      "q": "In that same pool, which order would move the price about 2%?",
+      "options": ["2 SOL", "1 SOL", "0.5 SOL", "0.1 SOL"],
+      "answer": 3,
+      "why": "1 SOL moves it about 21%; a 0.1 SOL order, ten times smaller, moves it about 2%."
+    },
+    {
+      "q": "What's the difference between price impact and slippage tolerance?",
+      "options": ["Impact is how far your own order moves the price; tolerance is the worst price you'll accept by the time it lands", "They are two names for the same number", "Impact is a fee; tolerance is a refund", "Impact only applies to sells; tolerance only to buys"],
+      "answer": 0,
+      "why": "Price impact comes from your size and the pool's depth. Slippage tolerance is a limit you set, beyond which the transaction fails."
+    },
+    {
+      "q": "A bot buys just before your loosely-set order and sells straight after it. What is this called?",
+      "options": ["A rug pull", "A bundle", "A sandwich", "A graduation"],
+      "answer": 2,
+      "why": "A sandwich traps your order between the bot's buy and sell, so you fill at a worse price and the bot pockets the difference."
+    }
+  ],
+  "holders-and-order-flow": [
+    {
+      "q": "The top entry in a holder list is the liquidity pool with 25% of supply. How should you treat it?",
+      "options": ["As the biggest whale, ready to dump", "As the creator's wallet", "Don't count it: it's the pool you trade against", "As a sign the token is a honeypot"],
+      "answer": 2,
+      "why": "The pool or curve account isn't a person. Leave it out when you add up the top 10 share."
+    },
+    {
+      "q": "A token shows 300 buys from 12 makers in the last hour. What does that suggest?",
+      "options": ["A few wallets are clicking buy over and over", "A broad crowd of new buyers", "The token is about to graduate", "Strong organic demand"],
+      "answer": 0,
+      "why": "Makers are unique wallets. 300 buys from only 12 of them means a handful of wallets, not a crowd."
+    },
+    {
+      "q": "A token has more buys than sells, but sell volume is higher than buy volume. What is the warning?",
+      "options": ["The chart data is wrong", "Fees are too high", "Large buyers are soaking up small sellers", "Many small buyers are coming in while a few big wallets leave"],
+      "answer": 3,
+      "why": "Lots of small buys against fewer, bigger sells means large holders are exiting into retail buying."
+    },
+    {
+      "q": "Which of these is a sign of a healthier distribution?",
+      "options": ["Holder count flat while price rises", "Holder count rising steadily and top 10 well under 30%", "Top 10 holders own most of the supply", "The dev still holds a large share"],
+      "answer": 1,
+      "why": "Supply spread across a growing number of holders means no single wallet can end the coin on its own."
+    }
+  ],
+  "narratives-and-metas": [
+    {
+      "q": "What is a meta?",
+      "options": ["A token's metadata on chain", "Many coins chasing the same narrative at once", "A paid trending slot", "A coin with a locked pool"],
+      "answer": 1,
+      "why": "A narrative is the story behind a coin; when many coins chase the same story at the same time, traders call it a meta."
+    },
+    {
+      "q": "A theme is all over your feed and everyone you follow is talking about it. What does the lesson say is usually true?",
+      "options": ["The move is just starting", "The meta will last for months", "The coins are now low risk", "Most of the move has usually happened"],
+      "answer": 3,
+      "why": "By the time a meta dominates your feed, early buyers are usually looking for people to sell to."
+    },
+    {
+      "q": "A dog coin runs and dozens of similar dog coins launch within hours. How do most of those copies usually do?",
+      "options": ["They underperform the leader and fade sooner", "They track the leader exactly", "They outperform the leader", "They all graduate"],
+      "answer": 0,
+      "why": "The leader holds the attention, and followers have to steal it. Most second-wave coins fade faster than the original."
+    },
+    {
+      "q": "What usually happens at the end of a meta's cycle?",
+      "options": ["Prices stabilise permanently", "All coins in the meta graduate", "Traders get tired, the copies bleed and attention moves on", "The leader is delisted"],
+      "answer": 2,
+      "why": "Metas rotate: after the breakout and the wave of copies, attention jumps to the next theme and most coins bleed."
+    }
+  ],
+  "bundles-and-snipers": [
+    {
+      "q": "What is a bundled launch?",
+      "options": ["A launch with several tokens at once", "A token sold only to a private group", "A dev buying from many wallets in the same block as the launch", "A launch with locked liquidity"],
+      "answer": 2,
+      "why": "Bundles are transactions that land together, so a dev can create the token and buy from many wallets before outsiders can."
+    },
+    {
+      "q": "On a bubble map, a large cluster of circles is linked together by transfers. How should you treat it?",
+      "options": ["As one entity, however many wallets it uses", "As the liquidity pool", "As many independent holders", "As proof the token is safe"],
+      "answer": 0,
+      "why": "Wallets that send tokens or SOL to each other are likely controlled by one person, so their holdings add up to one big holder."
+    },
+    {
+      "q": "Why does sniped supply matter even if the coin has real buyers?",
+      "options": ["Sniped tokens can't be sold", "It reduces the total supply", "Snipers pay higher fees", "It was bought so cheaply it can be sold into every pump"],
+      "answer": 3,
+      "why": "Snipers hold tokens from the very bottom, so they profit by selling into almost any rise, which can cap the price."
+    },
+    {
+      "q": "The dev label shows \"holding nothing\", but the dev sent tokens to new wallets that then sold. Which pattern is this?",
+      "options": ["The slow drip", "The wallet shuffle", "The one-candle exit", "The relaunch"],
+      "answer": 1,
+      "why": "Moving tokens to fresh wallets before selling hides the dev's exit, so the dev wallet looks clean."
+    }
+  ],
+  "fake-volume": [
+    {
+      "q": "A token shows 200k of volume, 10k of liquidity, and a flat price. What could explain it?",
+      "options": ["A strong organic rally", "Wash trading: one person trading with themselves", "The pool was just locked", "A graduation event"],
+      "answer": 1,
+      "why": "Wash trading adds volume without moving price. Volume many times the liquidity with a flat chart is a classic sign."
+    },
+    {
+      "q": "What does a paid boost on a screener tell you?",
+      "options": ["The token passed a safety audit", "The dev has locked liquidity", "The token has many unique holders", "Someone paid for visibility; nothing about real demand"],
+      "answer": 3,
+      "why": "A boost is an ad. It shows that someone paid for attention, not that anyone wants the coin."
+    },
+    {
+      "q": "A token has 3,000 holders, but almost all of them hold tiny amounts. What is a likely cause?",
+      "options": ["Airdrops or dust buys padding the holder count", "A healthy community", "The token just graduated", "A liquidity rug"],
+      "answer": 0,
+      "why": "Sending tiny amounts to thousands of wallets, or many tiny buys, inflates the holder count without real holders."
+    },
+    {
+      "q": "In the last hour a token had 1,200 trades from 25 makers. What does the trades-per-maker ratio suggest?",
+      "options": ["Real demand from a broad crowd", "Normal trading for a new coin", "Bots, with each maker trading dozens of times", "Strong holder growth"],
+      "answer": 2,
+      "why": "1,200 ÷ 25 is 48 trades per maker. That many trades per wallet in an hour points to bots, not a crowd."
+    }
+  ],
+  "social-traps": [
+    {
+      "q": "A KOL posts a coin, it jumps fast, then dumps. What is the usual order of events?",
+      "options": ["Followers buy first, then the KOL buys", "The launchpad promotes it, then the KOL notices", "The KOL buys cheap, posts, followers buy, the KOL sells into them", "The price rises before anyone buys"],
+      "answer": 2,
+      "why": "Callers who buy before posting can sell into the buying their post creates, so late followers buy the top."
+    },
+    {
+      "q": "Two tokens have the same name, ticker and image. How do you tell which is real?",
+      "options": ["Check the contract address against the original source", "Pick the one with the higher price", "Pick the one with more replies", "Pick the newest one"],
+      "answer": 0,
+      "why": "The ticker isn't the token; the contract address is. Copies can share everything else."
+    },
+    {
+      "q": "A site says \"Sign to verify and claim your airdrop\". What is the risk?",
+      "options": ["You might pay a small fee", "It will reveal your public address", "The airdrop might be late", "It could be a wallet drainer that takes your tokens once signed"],
+      "answer": 3,
+      "why": "Drainers dress up a transaction that hands over your funds as a harmless claim or verification. Signed transactions can't be undone."
+    },
+    {
+      "q": "What is the honest take on a community takeover (CTO)?",
+      "options": ["It's a safety check that the coin is legitimate", "It's a story: often holders trying to find buyers for stuck bags, so read it like any coin", "It guarantees the dev can't sell", "It means the coin has graduated"],
+      "answer": 1,
+      "why": "Some CTOs become big, but most are small groups of holders looking for buyers. It isn't a substitute for checking holders and order flow."
+    }
+  ],
+  "tracking-wallets": [
+    {
+      "q": "Why does copytrading a well-known wallet often lose money?",
+      "options": ["The wallet's trades are hidden", "You buy after them, your buying lifts the price, and they can sell into it", "Copytrading pays higher fees", "Tracked wallets only trade stablecoins"],
+      "answer": 1,
+      "why": "The wallet buys first. Followers arrive later and push the price up, which is exactly when the wallet can exit."
+    },
+    {
+      "q": "A wallet made 500 SOL trading about 50 SOL per trade. You trade 0.1 SOL. What should you take from that?",
+      "options": ["Copy its trades exactly", "Raise your size to match it", "Its win rate guarantees your results", "It isn't playing your game; its sizes and impact are different"],
+      "answer": 3,
+      "why": "Profit only means something next to size. A wallet trading 500 times your size faces different pools, impact and exits."
+    },
+    {
+      "q": "A fresh wallet shows only winning trades. What could explain it?",
+      "options": ["Its losing trades were made from other wallets", "It is the best trader on chain", "Losses aren't recorded on Solana", "It only trades graduated tokens"],
+      "answer": 0,
+      "why": "Track records can be staged by keeping the losers on other wallets, so a short, perfect record is a warning."
+    },
+    {
+      "q": "A smart wallet you follow buys a coin. What does the lesson say to do?",
+      "options": ["Buy immediately before the price moves", "Buy double its size", "Treat it as a reason to look and run your normal checks", "Ignore it completely"],
+      "answer": 2,
+      "why": "Wallet tracking is information, not a signal. If the coin wouldn't pass your checks without the wallet, it doesn't pass with it."
+    }
+  ],
+  "trading-psychology": [
+    {
+      "q": "You just took a loss and immediately buy the next moving coin, bigger than usual, with no plan. What is this?",
+      "options": ["Taking profit in stages", "Averaging down", "Revenge trading", "Journaling"],
+      "answer": 2,
+      "why": "Revenge trading is trading to win back a loss right away, which turns one loss into several."
+    },
+    {
+      "q": "Which of these is a sign you're on tilt?",
+      "options": ["Your sizes are creeping up after losses", "You set a session limit before trading", "You journal every trade", "You run your checks before buying"],
+      "answer": 0,
+      "why": "Rising sizes after losses, skipped checks and anger at the market are all signs you're trading on emotion."
+    },
+    {
+      "q": "Why take profit in stages rather than all at once?",
+      "options": ["It lowers platform fees", "Sells in stages can't fail", "It guarantees a profit", "You don't have to be right about the exact top"],
+      "answer": 3,
+      "why": "Nobody sells the exact top. Selling in pieces banks gains on the way up and leaves a small part to ride."
+    },
+    {
+      "q": "Why do paper trading habits still matter?",
+      "options": ["Paper losses are charged later", "Whatever you practise on paper is what you'll do with real money", "The coach blocks bad trades anyway", "They don't: paper trading is only for learning the buttons"],
+      "answer": 1,
+      "why": "Every click is practice. Chasing and revenge trading on paper build the same habits you'd bring to real trades."
+    }
+  ]
+}

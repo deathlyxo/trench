@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import lessons from '../../../content/academy/lessons.json';
+import all from '../../../content/academy/lessons.json';
+
+const lessons = all.filter((l) => l.world === 'trench-town');
 import { readStreak } from '../lib/streak';
 import Icon from './Icon';
 
-/** Boot Camp as a path of stops, Duolingo style. Finished lessons light up; the next one pulses. */
+/** The first Boot Camp world as a path of stops, for the landing page. Finished lessons light up; the next one pulses. */
 export default function CampPath() {
   const [done, setDone] = useState<string[]>([]);
   useEffect(() => setDone(readStreak().done), []);

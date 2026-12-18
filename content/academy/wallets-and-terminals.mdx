@@ -1,0 +1,43 @@
+# Wallets and terminals
+
+Before you can read a chart, you need to know what you're holding, where it lives and which screen you're looking at. This lesson covers the plumbing: SOL, wallets, seed phrases and the sites traders use.
+
+## SOL and your wallet
+
+**SOL** is the native coin of Solana. You use it to buy memecoins, and you pay every network fee in it.
+
+A **wallet** is a pair of keys. The public key is your address: anyone can see it and send to it. The private key signs transactions and proves the funds are yours. Wallet apps like Phantom hold the keys; the coins themselves live on chain.
+
+## The seed phrase
+
+When you create a wallet you get a **seed phrase**: 12 or 24 ordinary words. Those words rebuild your private key on any device. Whoever has them owns everything in the wallet.
+
+- Never type it into a website, a form or a chat. No real support team will ever ask for it.
+- Never store it in a screenshot, an email or a cloud note.
+- Write it down on paper and keep it somewhere safe.
+
+Most stolen wallets weren't hacked: the owner typed their seed phrase into a fake site.
+
+## Three kinds of site
+
+You'll hear these names constantly. They do different jobs.
+
+- **Launchpads** like Pump.fun are where tokens are created and first traded, usually on a bonding curve (next world).
+- **Screeners** like DexScreener list tokens across many pools with charts, volume and holder data.
+- **Trading terminals** like GMGN, Axiom, Padre and Photon-style apps combine a chart, live trades, holder data and a buy button on one screen, wired to a wallet they manage for you. They exist because speed matters in memecoins.
+
+## Why speed costs money
+
+Solana processes transactions in blocks a fraction of a second apart. When many people want the same block, validators favour the ones that pay extra. That extra is a **priority fee** (some terminals also add a tip to a block builder). Pay more, land sooner.
+
+Terminals let you set this per trade, often as a "fast" or "turbo" preset. It's a real cost on every trade, win or lose, so the fastest setting is not automatically the best. On a quiet token, a normal fee lands just fine.
+
+## Where the Trench panel fits
+
+The Trench panel opens beside whichever of these sites you're on. It reads the token from the page, pulls live prices and pools, and fills your order with paper SOL using the same maths and fees as the real thing.
+
+It never touches a wallet. It never asks for a seed phrase or a private key. It's always marked **PAPER**. If anything claiming to be Trench ever asks for your seed phrase, it isn't Trench.
+
+<Mission>
+Open the same token on DexScreener and on one trading terminal (GMGN, Axiom or Padre) with the Trench panel open on each. Note what the terminal shows that the screener doesn't. Then place one 0.1 SOL paper buy at Normal speed and one at the fastest speed, and compare the fees in the panel's preview.
+</Mission>
