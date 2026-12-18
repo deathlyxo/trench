@@ -27,8 +27,8 @@ create policy "lesson_passes: read your own" on public.lesson_passes for select 
   using (user_id = (select auth.uid()));
 revoke insert, update, delete on public.lesson_passes from anon, authenticated;
 
--- Records passed lessons for the signed-in trader (several at once, to upload what a browser saved before sign-in).
--- Unknown slugs are ignored. Returns every lesson the trader has passed.
+-- Records passed lessons, and 'final-exam' for the full-marks final exam, for the signed-in trader (several at once,
+-- to upload what a browser saved before sign-in). Unknown slugs are ignored. Returns every lesson the trader has passed.
 create function public.pass_lessons(p_slugs text[])
 returns text[]
 language plpgsql security definer set search_path = '' as $$
@@ -36,20 +36,20 @@ declare uid uuid := (select auth.uid());
 begin
   if uid is null then raise exception 'sign in first' using errcode = '42501'; end if;
   insert into public.lesson_passes (user_id, slug)
-  select uid, s from unnest(p_slugs) s where s = any (public.boot_camp_lessons())
+  select uid, s from unnest(p_slugs) s where s = any (public.boot_camp_lessons() || 'final-exam'::text)
   on conflict do nothing;
   return array(select slug from public.lesson_passes where user_id = uid order by passed_at);
 end $$;
 revoke all on function public.pass_lessons(text[]) from public, anon;
 
--- When a public trader (or you) earned the certificate: the moment the last lesson was passed. Null if not yet.
+-- When a public trader (or you) earned the certificate: every lesson plus the final exam. Null if not yet.
 create function public.certified_at(p_handle text)
 returns timestamptz
 language sql stable security definer set search_path = '' as $$
   select max(lp.passed_at)
   from public.profiles p join public.lesson_passes lp on lp.user_id = p.user_id
   where lower(p.handle) = lower(p_handle) and (p.is_public or p.user_id = (select auth.uid()))
-    and lp.slug = any (public.boot_camp_lessons())
+    and lp.slug = any (public.boot_camp_lessons() || 'final-exam'::text)
   group by p.user_id
-  having count(*) = cardinality(public.boot_camp_lessons())
+  having count(*) = cardinality(public.boot_camp_lessons()) + 1
 $$;

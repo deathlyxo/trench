@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import lessons from '../../../content/academy/lessons.json';
-import { WORLDS, isCertified } from '../lib/camp';
+import { WORLDS, allLessons, isCertified } from '../lib/camp';
 import { readStreak } from '../lib/streak';
 import { useMe } from '../lib/useMe';
 import { certifiedAt, syncProgress } from '../lib/progress';
@@ -42,10 +42,10 @@ export default function Certificate() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/camp/medal.webp" alt="" />
         <h1>Certified Degen</h1>
-        <p>Pass the quiz in every lesson across all four worlds to earn this certificate and a glowing border around your profile picture.</p>
+        <p>Clear all sixteen lessons, then pass the final exam with full marks, to earn this certificate and a glowing ring around your profile picture.</p>
         <div className="camp-bar"><i style={{ width: `${(cleared / lessons.length) * 100}%` }} /></div>
         <p className="num muted">{cleared} of {lessons.length} lessons cleared</p>
-        <Link href="/academy/" className="btn btn-primary">Back to the map</Link>
+        {allLessons(done) ? <Link href="/academy/final-exam/" className="btn btn-primary">Take the final exam</Link> : <Link href="/academy/" className="btn btn-primary">Back to the map</Link>}
       </div>
     );
 
@@ -60,7 +60,7 @@ export default function Certificate() {
         <h1>Certified Degen</h1>
         <p className="cert-line">This certifies that</p>
         <p className="cert-name">{name}</p>
-        <p className="cert-line">cleared all {lessons.length} lessons and quizzes across {new Intl.ListFormat('en', { type: 'conjunction' }).format(WORLDS.map((w) => w.name))}.</p>
+        <p className="cert-line">cleared all {lessons.length} lessons across {new Intl.ListFormat('en', { type: 'conjunction' }).format(WORLDS.map((w) => w.name))}, then aced the final exam.</p>
         <p className="cert-foot num">Earned {earned} · Paper money only, not financial advice</p>
       </article>
       <div className="cert-actions">

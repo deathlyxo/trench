@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import lessons from '../../../content/academy/lessons.json';
-import { WORLDS, isCertified, lessonsIn, rank } from '../lib/camp';
+import { WORLDS, allLessons, isCertified, lessonsIn, rank } from '../lib/camp';
 import { readStreak } from '../lib/streak';
 import { syncProgress } from '../lib/progress';
 import Icon from './Icon';
@@ -26,13 +26,14 @@ export default function CampMap() {
   const world = WORLDS.find((w) => w.id === pick) ?? current;
   const stops = lessonsIn(world.id);
   const certified = isCertified(done);
+  const examOpen = allLessons(done);
 
   return (
     <div className="camp">
       <header className="camp-head">
         <div>
           <h1>Boot Camp</h1>
-          <p>Four worlds, sixteen lessons. Each one ends in a quiz; pass all of them to become a Certified Degen.</p>
+          <p>Climb out of the trenches to an all-time high: four worlds, sixteen lessons, each ending in a quiz. Clear them all, then ace the final exam to become a Certified Degen.</p>
         </div>
         <div className="camp-progress" aria-label={`${cleared} of ${lessons.length} lessons cleared`}>
           <div className="camp-progress-top">
@@ -41,10 +42,14 @@ export default function CampMap() {
           </div>
           <div className="camp-bar"><i style={{ width: `${pct}%` }} /></div>
         </div>
-        <Link href="/academy/certificate/" className={`camp-cert${certified ? ' won' : ''}`} title={certified ? 'View your certificate' : 'Pass every quiz to earn it'}>
+        <Link
+          href={certified ? '/academy/certificate/' : '/academy/final-exam/'}
+          className={`camp-cert${certified ? ' won' : examOpen ? ' ready' : ''}`}
+          title={certified ? 'View your certificate' : examOpen ? 'Every lesson cleared: take the final exam' : 'Clear every lesson to open the final exam'}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/camp/medal.webp" alt="" />
-          <span>{certified ? 'Your certificate' : 'Certificate'}</span>
+          <span>{certified ? 'Your certificate' : examOpen ? 'Final exam' : 'Final exam locked'}</span>
         </Link>
       </header>
 

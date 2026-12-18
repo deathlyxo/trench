@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import lessons from '../../../content/academy/lessons.json';
 import quizzes from '../../../content/academy/quizzes.json';
-import { WORLDS, isCertified, lessonsIn, rank } from './camp';
+import { EXAM, WORLDS, isCertified, lessonsIn, rank } from './camp';
 
 describe('Boot Camp content', () => {
   it('puts every lesson in a world, four each, with an MDX file and a 4-question quiz', () => {
@@ -16,14 +16,29 @@ describe('Boot Camp content', () => {
   });
 
   it('ranks by whole worlds cleared, in order', () => {
-    const town = lessonsIn('trench-town').map((l) => l.slug);
+    const town = lessonsIn('the-trenches').map((l) => l.slug);
     expect(rank([])).toBe('Civilian');
     expect(rank(town.slice(0, 3))).toBe('Civilian');
     expect(rank(town)).toBe('Recruit');
-    expect(rank([...town, ...lessonsIn('rug-swamp').map((l) => l.slug)])).toBe('Recruit'); // skipping a world doesn't count
+    expect(rank([...town, ...lessonsIn('no-mans-land').map((l) => l.slug)])).toBe('Recruit'); // skipping a world doesn't count
     const all = lessons.map((l) => l.slug);
-    expect(rank(all)).toBe('Certified Degen');
-    expect(isCertified(all)).toBe(true);
-    expect(isCertified(all.slice(1))).toBe(false);
+    expect(rank(all)).toBe('General'); // every lesson, but not the final exam yet
+    expect(isCertified(all)).toBe(false);
+    expect(isCertified([...all, EXAM])).toBe(true);
+    expect(rank([...all, EXAM])).toBe('Certified Degen');
+    expect(isCertified([...all.slice(1), EXAM])).toBe(false);
+  });
+});
+
+describe('final exam draw', async () => {
+  const { drawExam } = await import('../components/FinalExam');
+  it('draws distinct questions and keeps each answer pointing at the right option after shuffling', () => {
+    const pool = Object.values(quizzes as Record<string, { q: string; options: string[]; answer: number; why: string }[]>).flat();
+    const key = new Map(pool.map((q) => [q.q, q.options[q.answer]]));
+    for (let run = 0; run < 25; run++) {
+      const exam = drawExam(pool, 20);
+      expect(new Set(exam.map((q) => q.q)).size).toBe(20);
+      for (const q of exam) expect(q.options[q.answer]).toBe(key.get(q.q));
+    }
   });
 });

@@ -36,15 +36,19 @@ describe('boot camp progress', () => {
     expect(await as(db, { user: other }, `select * from lesson_passes`)).toEqual([]);
   });
 
-  it('certifies after every lesson, visible to all only on public profiles', async () => {
+  it('certifies after every lesson and the final exam, visible to all only on public profiles', async () => {
     const grad = await trader('grad');
-    await pass(grad, slugs.slice(0, -1));
+    await pass(grad, [...slugs.slice(0, -1), 'final-exam']);
     expect(await certified('anon', 'grad')).toBeNull();
     await pass(grad, slugs);
+    expect(await certified('anon', 'grad')).toBeInstanceOf(Date);
+    const almost = await trader('almost');
+    await pass(almost, slugs);
+    expect(await certified('anon', 'almost')).toBeNull(); // lessons alone aren't enough
     expect(await certified('anon', 'GRAD')).toBeInstanceOf(Date);
 
     const shy = await trader('shy', false);
-    await pass(shy, slugs);
+    await pass(shy, [...slugs, 'final-exam']);
     expect(await certified('anon', 'shy')).toBeNull();
     expect(await certified({ user: shy }, 'shy')).toBeInstanceOf(Date);
   });

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import all from '../../../content/academy/lessons.json';
 
-const lessons = all.filter((l) => l.world === 'trench-town');
+const lessons = all.filter((l) => l.world === 'the-trenches');
 import { readStreak } from '../lib/streak';
 import Icon from './Icon';
 
