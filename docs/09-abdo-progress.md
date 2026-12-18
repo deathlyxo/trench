@@ -41,10 +41,22 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
 
 ## Price reader (`supabase/functions/_shared/price.ts`) — one source for extension and server
 
-Freshest first: Solana pump.fun curve (also curves quoted in other tokens, e.g. NVDAx) and PumpSwap pools read from the
-chain; BSC/RH busiest v2/v3 pool against BNB/ETH read from the chain; then DexScreener with its price checked against
-its reserves (it is sometimes off by a decimals factor) and pools without liquidity skipped; then GeckoTerminal's
-busiest pool. **Market cap = price × the chain's supply**, as GMGN, Axiom and Padre count it: the mint's supply on Solana,
+Every launchpad curve and DEX pool below is read **from the chain** (exact price, exact depth for fills); DexScreener
+(price checked against its reserves) and GeckoTerminal's busiest pool are only fallbacks. Decoders: `solana.ts`,
+`evm-curves.ts` (tested on live values in `launchpads.test.ts`); readers: `solanaPool`, `evmCurve`, `v4Pool`, `evmPool`.
+
+| Chain | On a launchpad curve (New / Almost bonded) | Migrated |
+|---|---|---|
+| SOL | pump.fun (incl. 2B-supply "mayhem" curves and curves quoted in another coin, followed up to 3 coins deep), Meteora DBC (depth from the active curve segment), Raydium LaunchLab (pool = PDA of the mint) | PumpSwap, Meteora DAMM v2, Raydium CPMM |
+| BSC | four.meme (TokenManager2 `_tokenInfos`: BNB or USDT quote), flap.sh (portal `getTokenV7`) | PancakeSwap v2/v3, also pools paired with a token instead of BNB |
+| RH | flap.sh (portal), Pons v2 (per-coin curve contract), Pons v3 / lift.fun (Uniswap v4 pools with a hook) | Uniswap v3, Uniswap v4 (StateView `getSlot0`/`getLiquidity`) |
+
+A coin no listing prices from the chain yet is found from its own latest transactions (`discoverSolanaPools`, the
+deepest pool wins); a migrated Meteora coin on the "Customizable" fee option is found that way too (its DAMM v2 pool
+can't be derived). flap.sh coins can tax buys and sells (seen 9-10%): the rate rides on the market's pool (`taxBps`) and
+every fill, quote and exit value pays it; Token info shows it. Launchpads' own swap fees (about 1%) are not modelled.
+Free RPCs drop calls under load: every RPC call is retried once. `scripts/audit-trenches.ts` re-runs the live check
+against GMGN's Trenches (instructions in the file). **Market cap = price × the chain's supply**, as GMGN, Axiom and Padre count it: the mint's supply on Solana,
 totalSupply on BSC/RH with burned tokens included (`chainSupply`, cached 10 min). DexScreener's own market cap uses its
 "circulating" guess (seen: 208M of a 1B BSC coin, every market cap 4.8x low, chart lines drawn off-screen), so it is only
 a fallback, and only from a listing at $100 or more (it rounds to the cent: a dead $0.03 listing made OLLIE 18% high).
@@ -98,8 +110,10 @@ Realtime for your own trades, 15 s polling otherwise).
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
 - Not available from free sources: Phishing, Pro traders; BSC/RH bundlers/snipers (Solana only for now).
-- Fresh coins on four.meme / Raydium LaunchLab / Meteora / RH launchpads price only once listed (no chain decoder yet);
-  RH Uniswap v4-only coins have no pool depth, so the extension can't fill them.
+- Not decoded yet (priced from DexScreener/GeckoTerminal only): Meteora DLMM, Orca Whirlpools, Raydium CLMM/AMM v4,
+  Rialto's own launch curve on RH. GMGN prices coins quoted in another pump.fun coin as if the quote were dollars (seen:
+  $1.44M for a coin worth ~$0.05); we don't copy that.
+- Axiom and Padre: page detection and chart lines not yet checked in a signed-in browser (Padre's token URL unconfirmed).
 - Real Chrome not fully verified for: side-panel auto-open, chart lines on Axiom/Padre (login needed), Padre's exact URL
   format.
 - The site's live position values (holdings) are SOL-only; BSC/RH show "–".
