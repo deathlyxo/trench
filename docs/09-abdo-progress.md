@@ -71,7 +71,16 @@ A pool read from the chain holding under $100 of the chain's coin is drained (a 
 panel shows "Pool emptied", and fills still sell into what is left (about nothing), so positions are valued at ~0.
 Fills there record market cap 0; `record-trade` accepts them (and a sell's proceeds below 0, i.e. less than its fees,
 sent signed) and tags them verified when its own reading also sees the pool drained. Stop-losses and other sell orders
-fire on a drained coin (at 0); buy orders never fire into one. Uniswap v4 pools (RH) can't be read on chain: listings only.
+fire on a drained coin (at 0); buy orders never fire into one. Uniswap v4 pools (RH) are read through StateView; their
+two tokens come from PositionManager, or from the listing when PositionManager has no record (Long.xyz adds liquidity
+with its own contract; its `…1e18` coins are quoted in DJT). Long.xyz coins have no picture we can fetch (its app sits
+behind a bot check).
+**Load (18 Dec 2026 recheck):** the panel re-reads open positions in the background; those reads share 4 slots
+(`inSlot` in `market.ts`), a reading under 10 s old is reused by the 15 s marks and the stream sync, and drained coins
+are re-read once a minute. The coin on screen skips the queue. Pictures found are kept in `chrome.storage`
+(`trench.images`, newest 3000), and coins with no picture yet are retried 15 s, 30 s, 1 min … up to 5 min apart.
+Before this, every panel open looked up every listed coin's picture at once and retried misses every 15 s, which got
+four.meme to refuse us for 15 minutes, and many open positions flooded the free RPCs (slow coin, missing pictures).
 Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test.ts`.
 
 - **Token info speed** (18 Dec 2026): the card starts loading when the page's coin is known (not after the price), draws

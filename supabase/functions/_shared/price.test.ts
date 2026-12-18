@@ -138,3 +138,31 @@ describe('readPrice', () => {
     expect(r.mcapUsd).toBeCloseTo(2_000_000, -2); // $0.002 x 1B
   });
 });
+
+describe('v4Pool', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // Long.xyz pools: liquidity added by the launchpad's own contract, so PositionManager.poolKeys answers zeros
+  const POOL = '0x795eb5a12575586ca1a3dfe100ca8a781685cd95e1dce9abceaf90f0abaa1eec';
+  const word = (v: bigint) => v.toString(16).padStart(64, '0');
+  function rpc() {
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      const data: string = JSON.parse(String(init?.body)).params[0].data;
+      const result = data.startsWith('0x86b6be7d') ? '0x' + word(0n).repeat(5) // poolKeys: unknown pool
+        : data.startsWith('0x313ce567') ? '0x' + word(18n) // decimals
+        : data.startsWith('0xc815641c') ? '0x' + word(747848299030543428786048498154675n) + word(0n).repeat(3)
+        : data.startsWith('0xfa6793d5') ? '0x' + word(41100000000000000000000n)
+        : '0x';
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+    });
+  }
+
+  it('prices a pool PositionManager has no record of from the listing\'s two tokens', async () => {
+    const { v4Pool } = await import('./price.ts');
+    rpc();
+    expect(await v4Pool('robinhood', POOL, COIN, ETH_USD, 1e9)).toBeNull();
+    const r = await v4Pool('robinhood', POOL, COIN, ETH_USD, 1e9, [COIN, WETH_RH]);
+    expect(r?.dex).toBe('uniswap-v4');
+    expect(r!.priceUsd).toBeGreaterThan(0);
+    expect(r!.mcapUsd).toBeCloseTo(r!.priceUsd * 1e9, -1);
+  });
+});

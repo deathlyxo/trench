@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTick, marketFromGecko, marketFromPairs, tokenFromPair, withLive } from './market.ts';
+import { applyTick, marketFromGecko, marketFromPairs, tokenFromPair, withLive, inSlot } from './market.ts';
 import { withReading } from './market.ts';
 
 const NOW = 1_800_000_000_000;
@@ -151,3 +151,19 @@ describe('withReading', () => {
   });
 });
 
+
+describe('inSlot', () => {
+  it('runs at most 4 background reads at once and runs them all', async () => {
+    let running = 0;
+    let peak = 0;
+    const job = () => inSlot(async () => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return 1;
+    });
+    const done = await Promise.all(Array.from({ length: 12 }, job));
+    expect(done).toHaveLength(12);
+    expect(peak).toBe(4);
+  });
+});

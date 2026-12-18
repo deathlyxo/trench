@@ -441,10 +441,38 @@ export async function fetchMarket(chain: Chain, token: string, fresh = false): P
 }
 
 /** Many prices at once (portfolio, orders). Returns chain:address → Market. DexScreener 30 per request, each priced by the shared reader. */
-export async function fetchMarkets(items: { chain: Chain; address: string }[]): Promise<Map<string, Market>> {
+// Background re-reads (positions, orders) share 4 slots, so many open positions can't flood the free RPCs and starve
+// the coin on screen (fetchMarket skips the queue). A drained coin is re-read once a minute, not every round.
+const BACKGROUND_SLOTS = 4;
+const DRAINED_EVERY = 60_000;
+let slots = BACKGROUND_SLOTS;
+const queue: (() => void)[] = [];
+export async function inSlot<T>(f: () => Promise<T>): Promise<T> {
+  if (slots > 0) slots--;
+  else await new Promise<void>((go) => queue.push(go));
+  try {
+    return await f();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else slots++;
+  }
+}
+
+/** Markets for many tokens (open positions, orders). A reading younger than `maxAgeMs` is reused. */
+export async function fetchMarkets(items: { chain: Chain; address: string }[], maxAgeMs = 2000): Promise<Map<string, Market>> {
   const out = new Map<string, Market>();
   const byChain = new Map<Chain, string[]>();
-  for (const i of items) byChain.set(i.chain, [...new Set([...(byChain.get(i.chain) ?? []), normAddress(i.chain, i.address)])]);
+  const now = Date.now();
+  for (const i of items) {
+    const a = normAddress(i.chain, i.address);
+    const hit = marketCache.get(`${i.chain}:${a}`);
+    if (hit?.market && now - hit.at < (hit.market.drained ? Math.max(maxAgeMs, DRAINED_EVERY) : maxAgeMs)) {
+      out.set(`${i.chain}:${a}`, withLive(hit.market));
+      continue;
+    }
+    byChain.set(i.chain, [...new Set([...(byChain.get(i.chain) ?? []), a])]);
+  }
   await Promise.all(
     [...byChain].map(async ([chain, addrs]) => {
       const nUsd = await nativeUsd(chain);
@@ -453,7 +481,7 @@ export async function fetchMarkets(items: { chain: Chain; address: string }[]): 
         const pairs = await getJson(`${DS}/tokens/v1/${CHAINS[chain].ds}/${chunk.join(',')}`).catch(() => []);
         await Promise.all(chunk.map(async (a) => {
           const mine = (Array.isArray(pairs) ? pairs : []).filter((p: DexPair) => normAddress(chain, p?.baseToken?.address ?? '') === a);
-          const reading = await readPrice(chain, a, { pairs: mine }).catch(() => null);
+          const reading = await inSlot(() => readPrice(chain, a, { pairs: mine })).catch(() => null);
           const listed = marketFromPairs(chain, mine, a, nUsd) ?? bareFromPairs(chain, mine, a);
           const m = withReading(listed, reading, chain, a, listed ? undefined : await tokenNames(chain, a).catch(() => undefined));
           if (m) {

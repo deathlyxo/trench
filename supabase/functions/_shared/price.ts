@@ -437,7 +437,8 @@ async function readFresh(chain: PriceChain, address: string, opts: { pairs?: unk
     const v4 = mine.filter((p: any) => /^0x[0-9a-fA-F]{64}$/.test(p.pairAddress ?? '')).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
     const poolId = v4?.pairAddress ?? (known && /^0x[0-9a-fA-F]{64}$/.test(known.pair) ? known.pair : null) ?? (chain === 'robinhood' && !mine.length ? await liftPool(address).catch(() => null) : null);
     if (poolId) {
-      const r = await v4Pool(chain, poolId, address, nUsd, coinSupply).catch(() => null);
+      const tokens: [string, string] | undefined = v4 ? [v4.baseToken?.address ?? '', v4.quoteToken?.address ?? ''] : undefined;
+      const r = await v4Pool(chain, poolId, address, nUsd, coinSupply, tokens).catch(() => null);
       if (r) return r;
     }
     const native = mine
@@ -665,13 +666,20 @@ export async function evmCurve(chain: PriceChain, address: string, nUsd: number,
 const v4Keys = new Map<string, { currency0: string; currency1: string } | null>();
 const tokenDecimals = new Map<string, number>();
 /** A Uniswap v4 pool on RH, read through Uniswap's StateView: price from slot0, depth from the active range's liquidity. */
-export async function v4Pool(chain: PriceChain, poolId: string, address: string, nUsd: number, supply: number): Promise<Reading | null> {
+export async function v4Pool(
+  chain: PriceChain, poolId: string, address: string, nUsd: number, supply: number, listedTokens?: [string, string],
+): Promise<Reading | null> {
   const v4 = chain === 'robinhood' ? UNISWAP_V4.robinhood : null;
   if (!v4 || !/^0x[0-9a-fA-F]{64}$/.test(poolId)) return null;
   const id = poolId.slice(2).toLowerCase();
-  if (!v4Keys.has(poolId)) {
+  if (!v4Keys.get(poolId)) {
     const k = words(await ethCall(chain, v4.positionManager, UNISWAP_V4.poolKeys + id.slice(0, 50).padEnd(64, '0')).catch(() => null));
-    v4Keys.set(poolId, k.length >= 2 ? { currency0: asAddress(k[0]), currency1: asAddress(k[1]) } : null);
+    // PositionManager only knows pools someone minted a position in through it; a launchpad that adds liquidity with
+    // its own contract (seen: Long.xyz, quoted in DJT) leaves zeros, so take the two tokens from the listing (sorted)
+    const fromListing = listedTokens && listedTokens.every((t) => EVM_ADDRESS.test(t))
+      ? [...listedTokens].map((t) => t.toLowerCase()).sort() : null;
+    v4Keys.set(poolId, k.length >= 2 && (k[0] || k[1]) ? { currency0: asAddress(k[0]), currency1: asAddress(k[1]) }
+      : fromListing ? { currency0: fromListing[0], currency1: fromListing[1] } : null);
   }
   const keys = v4Keys.get(poolId);
   if (!keys) return null;

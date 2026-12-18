@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from 'vitest';
-import { abiString, thumb, viaGateway } from './images.ts';
+import { abiString, retryAfter, thumb, viaGateway } from './images.ts';
 
 const CID = 'bafkreibiue3p5nekm7fnqvrmwkhwybww5376mt4n3abjheun2odxfflm3i';
 
@@ -46,5 +46,11 @@ describe('thumb', () => {
     const t = thumb('https://static.four.meme/market/a b.png');
     expect(t).toBe('https://wsrv.nl/?url=https%3A%2F%2Fstatic.four.meme%2Fmarket%2Fa%20b.png&w=96&h=96&fit=cover&output=webp');
     expect(thumb(t)).toBe(t);
+  });
+});
+
+describe('retryAfter', () => {
+  it('waits 15 s after the first miss, doubling to at most 5 minutes', () => {
+    expect([1, 2, 3, 4, 5, 6, 10].map(retryAfter)).toEqual([15_000, 30_000, 60_000, 120_000, 240_000, 300_000, 300_000]);
   });
 });

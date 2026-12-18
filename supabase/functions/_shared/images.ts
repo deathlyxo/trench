@@ -188,17 +188,32 @@ export async function tokenNames(chain: Chain, address: string): Promise<{ name:
 }
 
 const pending = new Map<string, Promise<string>>();
-/** Pictures found so far this session, for drawing without waiting. */
+const misses = new Map<string, number>();
+/** Pictures found so far, for drawing without waiting (the extension keeps them across sessions). */
 export const known = new Map<string, string>();
+/** Called with each picture found, so a caller can keep it. */
+export const onFound = { cb: (_key: string, _url: string) => {} };
+
+/** How long to wait before looking again for a coin with no picture yet: 15 s, doubling to 5 min. */
+export const retryAfter = (misses: number) => Math.min(15_000 * 2 ** Math.max(0, misses - 1), 5 * 60_000);
 
 export function tokenImage(chain: Chain, address: string): Promise<string> {
   const key = `${chain}:${address}`;
+  const have = known.get(key);
+  if (have) return Promise.resolve(have);
   let p = pending.get(key);
   if (!p) {
     p = lookup(chain, address).catch(() => '').then((u) => {
-      if (u) known.set(key, u);
-      // nothing yet (a slow or refused lookup, or a coin too new for any source): look again soon
-      else setTimeout(() => pending.delete(key), 15_000);
+      if (u) {
+        known.set(key, u);
+        misses.delete(key);
+        onFound.cb(key, u);
+      } else {
+        // nothing yet (a slow or refused lookup, or a coin too new for any source): look again, less often each time
+        const n = (misses.get(key) ?? 0) + 1;
+        misses.set(key, n);
+        setTimeout(() => pending.delete(key), retryAfter(n));
+      }
       return u;
     });
     pending.set(key, p);

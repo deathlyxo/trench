@@ -117,7 +117,7 @@ function avatar(target: HTMLElement, t: AvatarToken, pooled = false) {
   const img = el('img');
   img.alt = '';
   img.referrerPolicy = 'no-referrer';
-  img.onload = () => images.known.set(key, url);
+  img.onload = () => images.remember(key, url);
   img.onerror = () => {
     badImages.add(url).add(img.src);
     if (rowImages.get(key) === img) rowImages.delete(key);
@@ -1040,7 +1040,7 @@ const streams = new LiveStreams((chain, address, tick) => {
 /** Re-reads the API markets of open positions (pool address, supply, native price) and re-syncs the streams. */
 async function syncStreams() {
   const open = Object.values(state.w?.positions ?? {}).filter((p) => p.qty > 0);
-  const markets = await fetchMarkets(open).catch(() => new Map<string, Market>());
+  const markets = await fetchMarkets(open, 10_000).catch(() => new Map<string, Market>());
   streamMarkets.clear();
   for (const [k, m] of markets) streamMarkets.set(k, m);
   const list = [...markets.values()];
@@ -1072,6 +1072,7 @@ async function pollUnstreamed() {
 
 async function init() {
   wire();
+  await images.loadKnown().catch(() => {});
   state.w = await wallet.load();
   wallet.onChange((w) => {
     const before = openKeys();

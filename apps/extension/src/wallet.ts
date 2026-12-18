@@ -205,7 +205,7 @@ export async function repairCoin(m: Market): Promise<void> {
 export async function markPositions(): Promise<void> {
   const open = Object.values((await load()).positions).filter((p) => p.qty > 0);
   if (!open.length) return;
-  const markets = await fetchMarkets(open);
+  const markets = await fetchMarkets(open, 10_000); // the panel's 3 s polls and the streams keep most of these fresh
   if (!markets.size) return;
   await mutate((s) => {
     for (const p of Object.values(s.positions)) {
