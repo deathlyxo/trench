@@ -150,7 +150,8 @@ html.side-anim { transition: --side 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .side-toggle:hover { background: var(--glass); color: var(--text); }
 .side-toggle svg { flex: none; }
 .side-toggle-arrow { transform-origin: 13px 10px; transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
-.side-hello { max-height: 220px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s, border-color 0.32s; overflow: hidden; }
+.side > * { flex: none; }
+.side-hello { max-height: 320px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s, border-color 0.32s; overflow: hidden; }
 .side-title { max-height: 30px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s; overflow: hidden; }
 @media (min-width: 961px) {
   /* icons only: words fade out, the welcome and group titles fold away so the icons glide up */
@@ -163,12 +164,17 @@ html.side-anim { transition: --side 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 }
 .side-top { transition: padding 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 /* short screens: tighter spacing so the menu always fits without scrolling */
-@media (max-height: 820px) {
+@media (max-height: 960px) {
   .side { gap: 14px; padding-top: 18px; }
   .side-top { padding-bottom: 12px; }
   .side-hello { gap: 8px; padding-bottom: 12px; }
   .side-nav { gap: 10px; }
   .side-link, .side-toggle { padding-top: 7px; padding-bottom: 7px; }
+  .side-link.soon { display: none; } /* not clickable yet; phones hide them too */
+}
+@media (max-height: 700px) {
+  .side-sub { display: none; }
+  .side-welcome { font-size: 1.15rem; }
 }
 .badge { margin-left: auto; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(124, 116, 255, 0.16); color: #b7b2ff; }
 
