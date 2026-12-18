@@ -115,6 +115,7 @@ Realtime for your own trades, 15 s polling otherwise).
   file with a UTC timestamp name (`YYYYMMDDHHMMSS_name.sql`) works too.
 - Previews (`.claude/launch.json`): `extension-panel` (port 5179, `?url=<site page>` picks the page), `web` (port 3000).
   Load the extension unpacked from `apps/extension/dist` and reload it at `chrome://extensions` after each build.
+  The extension's icon and the panel's logo are the site's glowing candle (`apps/extension/icons/logo.svg`, rendered to `icon16/32/48/128.png` with `sharp`; re-render them if the logo changes).
 - **How the owner wants chats to work:**
   - Rebuild the extension yourself after every change (`npm run build -w @trench/extension`). Never ask the owner to
     rebuild; tell them only to reload it at `chrome://extensions`.

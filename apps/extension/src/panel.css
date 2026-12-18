@@ -28,10 +28,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
   background: var(--t-bg); border-bottom: 1px solid var(--t-border);
 }
 .brand { display: flex; align-items: center; gap: var(--t-space-2); margin-right: auto; font-size: var(--t-fs-lg); }
-.logo {
-  width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--t-radius-sm);
-  background: var(--t-accent); color: var(--t-accent-ink); font-weight: var(--t-fw-bold); font-size: var(--t-fs-md);
-}
+/* The site's logo (Sidebar .brand-candle): a glowing green candle with a wick. */
+.logo { position: relative; width: 8px; height: 16px; margin: 4px 4px 0; border-radius: 2px; background: linear-gradient(180deg, #48ff9b, #2fd18b); box-shadow: 0 0 12px rgba(72, 255, 155, .8); }
+.logo::before { content: ''; position: absolute; left: 50%; top: -5px; width: 1.5px; height: 5px; background: #48ff9b; transform: translateX(-50%); }
 .paper, .paper-tag {
   font-size: var(--t-fs-xs); font-weight: var(--t-fw-bold); letter-spacing: .08em; color: var(--t-paper);
   border: 1px dashed var(--t-paper); border-radius: var(--t-radius-sm); padding: 0 var(--t-space-1);

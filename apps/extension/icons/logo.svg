@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- The site's logo (Sidebar Brand .brand-candle): a glowing green candle on the site's dark background. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#48ff9b"/><stop offset="1" stop-color="#2fd18b"/></linearGradient>
+    <filter id="glow" x="-100%" y="-50%" width="300%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#050706"/>
+  <rect x="50" y="34" width="28" height="70" rx="6" fill="#48ff9b" opacity=".75" filter="url(#glow)"/>
+  <rect x="61.5" y="14" width="5" height="22" rx="2.5" fill="#48ff9b"/>
+  <rect x="50" y="34" width="28" height="70" rx="6" fill="url(#body)"/>
+</svg>

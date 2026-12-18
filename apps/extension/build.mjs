@@ -8,7 +8,8 @@ if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
 }
 
 rmSync('dist', { recursive: true, force: true });
-mkdirSync('dist');
+mkdirSync('dist/icons', { recursive: true });
+for (const size of [16, 32, 48, 128]) copyFileSync(`icons/icon${size}.png`, `dist/icons/icon${size}.png`);
 for (const [from, to] of [['manifest.json', 'manifest.json'], ['src/panel.html', 'panel.html'], ['src/theme.css', 'theme.css'], ['src/panel.css', 'panel.css']]) {
   copyFileSync(from, `dist/${to}`);
 }
