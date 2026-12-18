@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { thumb, tokenImage } from '../../../supabase/functions/_shared/images.ts';
-import type { Chain } from '../lib/format';
+import { coinUrl, type Chain } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import CoinIcon from './CoinIcon';
 
@@ -30,7 +30,7 @@ async function resolve(chain: Chain, address: string): Promise<string> {
   return url;
 }
 
-export default function CoinPic({ chain, address, symbol, size = 30 }: { chain: Chain; address: string; symbol: string; size?: number }) {
+export default function CoinPic({ chain, address, symbol, size = 30, link = false }: { chain: Chain; address: string; symbol: string; size?: number; link?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -45,5 +45,7 @@ export default function CoinPic({ chain, address, symbol, size = 30 }: { chain: 
       alive = false;
     };
   }, [chain, address]);
-  return <CoinIcon coin={{ icon: url ? thumb(url) : null, symbol }} size={size} />;
+  const pic = <CoinIcon coin={{ icon: url ? thumb(url) : null, symbol }} size={size} />;
+  if (!link) return pic;
+  return <a className="coin-pic-link" href={coinUrl(chain, address)} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden>{pic}</a>;
 }

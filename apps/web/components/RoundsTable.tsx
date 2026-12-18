@@ -1,5 +1,5 @@
 'use client';
-import { age, date, pct, tone, usd } from '../lib/format';
+import { age, coinUrl, date, pct, tone, usd } from '../lib/format';
 import CoinPic from './CoinPic';
 import { Money, useMoney } from './Money';
 
@@ -20,7 +20,7 @@ export default function RoundsTable({ rounds }: { rounds: Round[] }) {
     <div className="table-wrap">
       <table className="data pf-table">
         <thead>
-          <tr><th>Coin</th><th className="r">Entry → exit MC</th><th className="r">Opened</th><th className="r">Held</th><th className="r">P&amp;L</th></tr>
+          <tr><th>Coin</th><th className="r rt-mc">Entry → exit MC</th><th className="r rt-opened">Opened</th><th className="r">Held</th><th className="r">P&amp;L</th></tr>
         </thead>
         <tbody>
           {rounds.map((r) => {
@@ -32,15 +32,15 @@ export default function RoundsTable({ rounds }: { rounds: Round[] }) {
               <tr key={`${r.address}-${r.opened_at}`} title={`${r.buys} buy${r.buys === 1 ? '' : 's'}, ${r.sells} sell${r.sells === 1 ? '' : 's'}`}>
                 <td>
                   <span className="pf-coin-cell">
-                    <CoinPic chain={chain} address={r.address} symbol={r.symbol ?? '?'} />
+                    <CoinPic chain={chain} address={r.address} symbol={r.symbol ?? '?'} link />
                     <span>
-                      <a href={`https://dexscreener.com/${chain}/${r.address}`} target="_blank" rel="noopener noreferrer">{r.symbol ?? r.address.slice(0, 6)}</a>
+                      <a href={coinUrl(chain, r.address)} target="_blank" rel="noopener noreferrer">{r.symbol ?? r.address.slice(0, 6)}</a>
                       <span className="muted">in <Money v={spent} /></span>
                     </span>
                   </span>
                 </td>
-                <td className="r num">{usd(r.entry_mcap)} → {open ? 'open' : usd(r.exit_mcap)}</td>
-                <td className="r muted">{date(r.opened_at)}</td>
+                <td className="r num rt-mc">{usd(r.entry_mcap)} → {open ? 'open' : usd(r.exit_mcap)}</td>
+                <td className="r muted rt-opened">{date(r.opened_at)}</td>
                 <td className="r num">{held(ms)}</td>
                 <td className={`r num ${open ? '' : tone(pnl) ?? ''}`}>
                   {open ? <span className="muted">Open</span> : <><Money v={pnl} signed /><span className="pf-table-sub">{pct(spent ? (100 * pnl) / spent : 0, 0)}</span></>}

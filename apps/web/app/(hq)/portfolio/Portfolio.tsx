@@ -6,7 +6,7 @@ import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import NotConnected from '../../../components/NotConnected';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
-import { TICKER, pct, qty, tone, type Chain } from '../../../lib/format';
+import { TICKER, pct, qty, tone, type Chain, coinUrl } from '../../../lib/format';
 import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
@@ -155,8 +155,8 @@ function Account({ chain }: { chain: Chain }) {
                     <tr key={p.tokens.address}>
                       <td>
                         <span className="pf-coin-cell">
-                          <CoinPic chain={chain} address={p.tokens.address} symbol={p.tokens.symbol ?? '?'} />
-                          <a href={`https://dexscreener.com/${chain}/${p.tokens.address}`} target="_blank" rel="noopener noreferrer">{p.tokens.symbol ?? p.tokens.address.slice(0, 6)}</a>
+                          <CoinPic chain={chain} address={p.tokens.address} symbol={p.tokens.symbol ?? '?'} link />
+                          <a href={coinUrl(chain, p.tokens.address)} target="_blank" rel="noopener noreferrer">{p.tokens.symbol ?? p.tokens.address.slice(0, 6)}</a>
                         </span>
                       </td>
                       <td className="r num">{qty(Number(p.qty_atoms) / 10 ** (p.tokens.decimals ?? 6))}</td>

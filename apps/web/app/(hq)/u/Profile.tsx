@@ -7,7 +7,7 @@ import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
-import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
+import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain, coinUrl } from '../../../lib/format';
 import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { niceScale, smoothPath } from '../../../lib/chart';
 import { supabase } from '../../../lib/supabase';
@@ -48,7 +48,7 @@ function useCoin() {
     chain,
     sol: (n: number) => sol(n, ticker),
     signed: (n: number) => signedSol(n, ticker),
-    url: (a: string) => `https://dexscreener.com/${chain}/${a}`,
+    url: (a: string) => coinUrl(chain, a),
   };
 }
 const name = (c: { symbol: string | null; address: string }) => c.symbol ?? c.address.slice(0, 6);
@@ -200,7 +200,7 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
       <section className="pf-card pf-cal-card"><PnlCalendar series={p.pnl_series} joined={p.joined_at} /></section>
       <section className="pf-card pf-analysis"><Analysis p={p} style={style} /></section>
       <section className="pf-card pf-panel"><Panel p={p} style={style} values={values} /></section>
-      <section className="pf-card pf-streak"><Streak days={p.activity} trades={style?.trades ?? s?.trades ?? 0} /></section>
+      <section className="pf-card pf-streak"><Streak days={p.activity} /></section>
     </div>
   );
 }
@@ -296,15 +296,23 @@ function Performance({ s, rounds }: { s: ProfileData['stats']; rounds: Round[] }
 
 /** How they trade, as a list: what a trader checks to read someone's style. */
 function Analysis({ p, style }: { p: ProfileData; style: Style | null }) {
+  const coin = useCoin();
   const best = p.best[0], worst = p.worst[0];
+  const trade = (c: Close, cls: string) => (
+    <span className="pf-row-coin">
+      <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} size={20} link />
+      <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
+      <span className={`num ${cls}`}>{pct(c.return_pct, 0)}</span>
+    </span>
+  );
   const rows: [string, React.ReactNode, string?][] = [
     ['Trades', style ? <><span className="up">{style.buys}</span> / <span className="down">{style.sells}</span></> : '–', 'Buys / sells'],
     ['Volume', style ? <Money v={Number(style.volume_lamports)} /> : '–', 'Paper money moved in and out of coins'],
     ['Typical buy', style?.avg_buy_lamports ? <Money v={Number(style.avg_buy_lamports)} /> : '–'],
     ['Buys in at', usd(style?.avg_entry_mcap), 'Average market cap when they buy'],
     ['Holds for', style?.avg_hold_seconds != null ? age(style.avg_hold_seconds) : '–', 'Average time from buying a coin to selling all of it'],
-    ['Best trade', best ? <span className="up">{name(best)} {pct(best.return_pct, 0)}</span> : '–'],
-    ['Worst trade', worst ? <span className="down">{name(worst)} {pct(worst.return_pct, 0)}</span> : '–'],
+    ['Best trade', best ? trade(best, 'up') : '–'],
+    ['Worst trade', worst ? trade(worst, 'down') : '–'],
   ];
   return (
     <>
@@ -370,7 +378,7 @@ function TradeList({ title, rows, empty }: { title: string; rows: Close[]; empty
             return (
               <li key={r.address}>
                 <span className="pf-place num">{i + 1}</span>
-                <CoinPic chain={coin.chain} address={r.address} symbol={r.symbol ?? '?'} size={30} />
+                <CoinPic chain={coin.chain} address={r.address} symbol={r.symbol ?? '?'} size={30} link />
                 <span className="pf-coin">
                   <a href={coin.url(r.address)} target="_blank" rel="noopener noreferrer">{name(r)}</a>
                   <span className="muted">Sold {new Date(r.sold_at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</span>
@@ -394,7 +402,7 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
   if (!coins?.length) return <p className="pf-empty">Their most traded coins show here after a few trades.</p>;
   return (
     <table className="data pf-table">
-      <thead><tr><th>Coin</th><th className="r">Trades</th><th className="r">Volume</th><th className="r">Banked profit</th></tr></thead>
+      <thead><tr><th>Coin</th><th className="r">Trades</th><th className="r opt">Volume</th><th className="r">Banked profit</th></tr></thead>
       <tbody>
         {coins.map((c) => {
           const v = Number(c.realised_lamports);
@@ -402,12 +410,12 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
             <tr key={c.address}>
               <td>
                 <span className="pf-coin-cell">
-                  <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} />
+                  <CoinPic chain={coin.chain} address={c.address} symbol={c.symbol ?? '?'} link />
                   <a href={coin.url(c.address)} target="_blank" rel="noopener noreferrer">{name(c)}</a>
                 </span>
               </td>
               <td className="r num">{c.trades}</td>
-              <td className="r num"><Money v={Number(c.volume_lamports)} /></td>
+              <td className="r num opt"><Money v={Number(c.volume_lamports)} /></td>
               <td className={`r num ${tone(v) ?? ''}`}>{v ? <Money v={v} signed /> : '–'}</td>
             </tr>
           );
@@ -422,7 +430,7 @@ function Holdings({ holdings, values }: { holdings: Holding[]; values: Record<st
   if (holdings.length === 0) return <p className="pf-empty">Not holding any coins right now.</p>;
   return (
     <table className="data pf-table">
-      <thead><tr><th>Coin</th><th className="r">Paid</th><th className="r" title="What selling all of it would return now">Worth now</th><th className="r">Profit</th></tr></thead>
+      <thead><tr><th>Coin</th><th className="r opt">Paid</th><th className="r" title="What selling all of it would return now">Worth now</th><th className="r">Profit</th></tr></thead>
       <tbody>
         {holdings.map((h) => {
           const v = values[h.address];
@@ -432,14 +440,14 @@ function Holdings({ holdings, values }: { holdings: Holding[]; values: Record<st
             <tr key={h.address}>
               <td>
                 <span className="pf-coin-cell">
-                  <CoinPic chain={coin.chain} address={h.address} symbol={h.symbol ?? '?'} />
+                  <CoinPic chain={coin.chain} address={h.address} symbol={h.symbol ?? '?'} link />
                   <span>
                     <a href={coin.url(h.address)} target="_blank" rel="noopener noreferrer">{name(h)}</a>
                     <span className="muted">{qty(Number(h.qty_atoms) / 10 ** (h.decimals ?? 6))} held · {age((Date.now() - new Date(h.opened_at).getTime()) / 1000)}</span>
                   </span>
                 </span>
               </td>
-              <td className="r num"><Money v={cost} /></td>
+              <td className="r num opt"><Money v={cost} /></td>
               <td className="r num">{v === undefined ? '…' : v === null ? '–' : <Money v={v} />}</td>
               <td className={`r num ${tone(pnl) ?? ''}`}>
                 {pnl == null ? '–' : <><Money v={pnl} signed /><span className="pf-table-sub">{pct((100 * pnl) / cost, 0)}</span></>}
@@ -518,15 +526,13 @@ function PnlCalendar({ series, joined }: { series: ProfileData['pnl_series']; jo
     <>
       <div className="pf-card-head">
         <h2>PnL calendar</h2>
-        <div className="pf-cal-tools">
-          {nav}
-          <button className="pf-icon-btn" aria-label="Open the calendar full size" onClick={() => dlg.current?.showModal()}>
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-          </button>
-        </div>
+        <div className="pf-cal-tools">{nav}</div>
       </div>
       {summary}
       <div className="pf-cal-box"><CalGrid key={month} m={m} /></div>
+      <button className="pf-icon-btn pf-cal-open" aria-label="Open the calendar full size" title="Full size" onClick={() => dlg.current?.showModal()}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+      </button>
       <dialog ref={dlg} className="pf-dialog" onClick={(e) => e.target === dlg.current && dlg.current.close()}>
         <div className="pf-dialog-in">
           <div className="pf-card-head">
@@ -571,53 +577,69 @@ function CalGrid({ m, big = false }: { m: ReturnType<typeof monthView>; big?: bo
 }
 
 /** Days they traded over the last weeks, with their streaks; hovering a day names it in the line underneath. */
-function Streak({ days, trades }: { days: ProfileData['activity']; trades: number }) {
-  // as many weeks as fit with square cells: the grid's height sets the cell size, its width how many weeks show
-  const box = useRef<HTMLDivElement>(null);
-  const [WEEKS, setWeeks] = useState(20);
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => {
-      const { width: w, height: h } = e!.contentRect;
-      const cell = (h - 18) / 7;
-      if (cell >= 6) setWeeks(Math.max(8, Math.min(53, Math.floor((w + 3) / (cell + 3)))));
-    });
-    ro.observe(box.current!);
-    return () => ro.disconnect();
-  }, []);
+function Streak({ days }: { days: ProfileData['activity'] }) {
+  // one month at a time, like the PnL calendar: each day coloured by how many trades it had
   const counts = new Map(days.map((d) => [d.d.slice(0, 10), d.n]));
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const end = new Date(today);
-  end.setUTCDate(end.getUTCDate() + (6 - ((end.getUTCDay() + 6) % 7))); // the Sunday ending this week
-  const cells: { key: string; n: number; future: boolean }[] = [];
-  for (let i = WEEKS * 7 - 1; i >= 0; i--) {
-    const d = new Date(end);
-    d.setUTCDate(end.getUTCDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    cells.push({ key, n: counts.get(key) ?? 0, future: d > today });
+  const now = today.toISOString().slice(0, 7);
+  const first = days.reduce((m, d) => (d.d < m ? d.d : m), today.toISOString()).slice(0, 7);
+  const [month, setMonth] = useState(now);
+  const [hover, setHover] = useState<{ key: string; n: number } | null>(null);
+  const shift = (by: number) => {
+    const d = new Date(`${month}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + by);
+    setMonth(d.toISOString().slice(0, 7));
+    setHover(null);
+  };
+  const start = new Date(`${month}-01T00:00:00Z`);
+  const lead = (start.getUTCDay() + 6) % 7; // Monday first
+  const len = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const n = i - lead + 1;
+    if (n < 1 || n > len) return null;
+    const key = `${month}-${String(n).padStart(2, '0')}`;
+    return { key, day: n, n: counts.get(key) ?? 0, future: key > today.toISOString().slice(0, 10) };
+  });
+  // streaks run across months, from every day on record up to today
+  let best = 0, run = 0, current = 0;
+  const d = new Date(`${first}-01T00:00:00Z`);
+  for (; d <= today; d.setUTCDate(d.getUTCDate() + 1)) {
+    const on = (counts.get(d.toISOString().slice(0, 10)) ?? 0) > 0;
+    run = on ? run + 1 : 0;
+    best = Math.max(best, run);
+    if (on || d.getTime() !== today.getTime()) current = run; // today can still be empty without breaking it
   }
-  const past = cells.filter((c) => !c.future);
-  let best = 0, run = 0;
-  for (const c of past) { run = c.n ? run + 1 : 0; best = Math.max(best, run); }
-  let current = 0;
-  for (let i = past.length - 1; i >= 0; i--) {
-    if (past[i]!.n) current++;
-    else if (i < past.length - 1) break; // today can still be empty without breaking the streak
-  }
+  const trades = cells.reduce((t, c) => t + (c?.n ?? 0), 0);
   const level = (n: number) => (n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 10 ? 3 : 4);
-  const [hover, setHover] = useState<(typeof cells)[number] | null>(null);
+  const label = start.toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   return (
     <>
-      <div className="pf-card-head"><h2><span className="pf-fire" aria-hidden>🔥</span> Trading streak</h2><span className="muted pf-head-note">Last {WEEKS} weeks</span></div>
+      <div className="pf-card-head">
+        <h2><span className="pf-fire" aria-hidden>🔥</span> Trading streak</h2>
+        <div className="pf-month">
+          <button aria-label="Previous month" disabled={month <= first} onClick={() => shift(-1)}>‹</button>
+          <span key={month} className="swap-in">{label}</span>
+          <button aria-label="Next month" disabled={month >= now} onClick={() => shift(1)}>›</button>
+        </div>
+      </div>
+      <div className="pf-streak-body">
       <dl className="pf-streak-stats">
         <div><dt>Current</dt><dd className="num">{current}d</dd></div>
         <div><dt>Best</dt><dd className="num">{best}d</dd></div>
-        <div><dt>Trades</dt><dd className="num">{trades}</dd></div>
+        <div><dt>Trades</dt><dd key={month} className="num swap-in">{trades}</dd></div>
       </dl>
-      <div className="pf-heat" ref={box} style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} onMouseLeave={() => setHover(null)}>
-        {cells.map((c) => (
-          <i key={c.key} className={c.future ? 'future' : `l${level(c.n)}${hover?.key === c.key ? ' on' : ''}`} onMouseEnter={() => !c.future && setHover(c)} />
-        ))}
+      <div className="pf-heat-box">
+        <div key={month} className="pf-heat swap-in" onMouseLeave={() => setHover(null)}>
+          {cells.map((c, i) =>
+            c ? (
+              <i key={c.key} className={`${c.future ? 'future' : `l${level(c.n)}`}${hover?.key === c.key ? ' on' : ''}`} onMouseEnter={() => !c.future && setHover(c)}>{c.day}</i>
+            ) : (
+              <i key={i} className="blank" />
+            ),
+          )}
+        </div>
+      </div>
       </div>
       <p className="pf-heat-line">
         {hover ? (
@@ -714,11 +736,13 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
               </linearGradient>
             </defs>
             {ticks.map((v) => <line key={v} className={v === 0 ? 'pf-zero' : 'pf-gridline'} x1="0" x2={W} y1={y(v)} y2={y(v)} />)}
+            <g className="pf-grow">
             <g key={range} className="swap-in">
             {h && <line className="pf-guide" x1={x(hover!)} x2={x(hover!)} y1={TOP} y2={TOP + H} />}
             <path d={`${line}L${W},${TOP + H}L0,${TOP + H}Z`} fill={`url(#${id})`} />
             <path className="pf-line" d={line} fill="none" stroke={color} />
             {pts.length <= 31 && xy.map((p, i) => <circle key={i} className="pf-dot" cx={p.x} cy={p.y} r={3.5} stroke={color} />)}
+            </g>
             </g>
             {h && <circle className="pf-dot-on" cx={x(hover!)} cy={y(h.v)} r={6} fill={color} />}
           </svg>

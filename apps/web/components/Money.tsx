@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { TICKER, qty, usd, type Chain } from '../lib/format';
+import { TICKER, usd, type Chain } from '../lib/format';
 import { nativeUsd } from '../lib/market';
 
 // Like the extension: click any amount to switch every amount on the page between the chain's coin and USD.
@@ -41,9 +41,15 @@ const coinDigits = (n: number, compact = false) =>
     ? n.toLocaleString('en', n < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: n < 10 ? 1 : 0 })
     : n.toLocaleString('en', { maximumFractionDigits: n < 1 ? 4 : 2 });
 
-/** At most about four characters (no $ or coin mark), for the smallest spaces: 28, 2.8, 0.05, 1.2K. */
-export const tinyDigits = (n: number) =>
-  n >= 1000 ? qty(n) : n >= 10 ? String(Math.round(n)) : n >= 0.1 ? String(Math.round(n * 10) / 10) : n ? n.toPrecision(1) : '0';
+/** At most four characters (no sign, $ or coin mark), for the smallest spaces: 28, 2.8, .05, 1.2K, 999K. */
+export function tinyDigits(n: number): string {
+  for (const [d, u] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const)
+    if (n >= d * 0.9995) { const v = n / d; return (v >= 9.95 ? String(Math.round(v)) : String(Math.round(v * 10) / 10)) + u; }
+  if (n >= 9.95) return String(Math.round(n));
+  if (n >= 0.095) return String(Math.round(n * 10) / 10);
+  if (n >= 0.00095) return n.toPrecision(1).replace(/^0/, '');
+  return n ? '~0' : '0';
+}
 
 /** An amount in 1e9 units of the chain's coin (lamports, nano-BNB, nano-ETH). `signed` shows + for gains;
  *  `compact` rounds harder, for tight spaces; `tiny` drops the $ or coin mark too, for the smallest (calendar days). */

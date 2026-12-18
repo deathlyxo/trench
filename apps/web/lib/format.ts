@@ -11,6 +11,9 @@ export const CHAINS: { id: Chain; label: string }[] = [
 ];
 /** Each chain's coin: Robinhood Chain runs on ETH. */
 export const TICKER: Record<Chain, string> = { solana: 'SOL', bsc: 'BNB', robinhood: 'ETH' };
+/** The coin's page on GMGN, where a trader opens it to trade with the extension. */
+const GMGN: Record<Chain, string> = { solana: 'sol', bsc: 'bsc', robinhood: 'robinhood' };
+export const coinUrl = (chain: Chain, address: string) => `https://gmgn.ai/${GMGN[chain]}/token/${address}`;
 export const asChain = (v: string | null): Chain => (v === 'bsc' || v === 'robinhood' ? v : 'solana');
 
 /** Plain-text amounts (tooltips, labels); on screen use <Money>, which shows the coin's mark and switches to USD. */
