@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 
 // sign-in links carry tokens in the hash and query; never send those to PostHog
 const SECRET = /^(access_token|refresh_token|provider_token|token|token_hash|code|type)$/;
+const URLISH = /url|referrer|pathname|href/i;
 export function scrub(u: string) {
   try {
     const url = new URL(u, 'http://x');
@@ -29,8 +30,9 @@ export default function Analytics() {
         disable_session_recording: true, // shortcut: no replays (privacy, free-tier volume); turn on in PostHog if bugs need them
         before_send: (e) => {
           if (!e) return e;
-          for (const k of ['$current_url', '$referrer', '$initial_referrer', '$pathname'])
-            if (typeof e.properties[k] === 'string') e.properties[k] = scrub(e.properties[k]);
+          // every URL-ish field, including $initial_* and $session_entry_* in $set / $set_once
+          for (const bag of [e.properties, e.$set, e.$set_once] as (Record<string, unknown> | undefined)[])
+            for (const k in bag ?? {}) if (URLISH.test(k) && typeof bag![k] === 'string') bag![k] = scrub(bag![k] as string);
           return e;
         },
       }),
