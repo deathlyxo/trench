@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairTrade, simulateFill, summary, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -182,6 +182,11 @@ describe('orders, migration and summary', () => {
     expect(orderHit({ ...base, dir: 'above' }, 99)).toBe(false);
     expect(orderHit({ ...base, status: 'cancelled' }, 1)).toBe(false);
     expect(orderHit(base, null)).toBe(false);
+    // a drained (rugged) pool: stop-losses and other sells fire at 0, buys never fire into it
+    const drained = { drained: true, context: { mcap_usd: null } };
+    expect(orderHit(base, triggerMcap('sell', drained))).toBe(true);
+    expect(orderHit({ ...base, side: 'buy' }, triggerMcap('buy', drained))).toBe(false);
+    expect(triggerMcap('sell', { context: { mcap_usd: 5_000 } })).toBe(5_000);
   });
 
   it('migrates unknown or old saves to a fresh wallet with every chain', () => {

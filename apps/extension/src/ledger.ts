@@ -419,6 +419,13 @@ export function rounds(trades: Trade[]): Round[] {
   }
 }
 
+/**
+ * The market cap an order is checked against. A drained (rugged) pool has no market cap: its sell orders see 0, so a
+ * stop-loss still closes the position (for what is left, ~nothing); its buy orders see none, so they never buy into it.
+ */
+export const triggerMcap = (side: Side, m: { drained?: boolean; context: { mcap_usd: number | null } }) =>
+  m.drained ? (side === 'sell' ? 0 : null) : m.context.mcap_usd;
+
 /** Should this open order fire at the given market cap? */
 export const orderHit = (o: Order, mcapUsd: number | null) =>
   o.status === 'open' && mcapUsd != null && (o.dir === 'below' ? mcapUsd <= o.targetMcap : mcapUsd >= o.targetMcap);

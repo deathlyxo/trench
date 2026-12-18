@@ -163,3 +163,29 @@ describe('reset_practice', () => {
     await expect(as(db, 'anon', `select reset_practice()`)).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('a rugged coin', () => {
+  it('records a sell that returned less than its fees and closes the position at a full loss', async () => {
+    const u = await newUser(db);
+    const a = await account(u, 'solana');
+    const token = 'RuGzz3LVmbTaWJsj3fH9vfGv4wiDrPsoWuQGGGCVGpump';
+    const fill = async (side: string, amount: bigint, qty: bigint, cash: bigint, mcap: number) => {
+      const [t] = await as<{ id: string }>(db, 'service', `select id from claim_order($1, $2, $3, $4, $5, $6, $7)`, [
+        u, a.id, `rug-key-${++seq}`, side, 'solana', token, amount.toString(),
+      ]);
+      const [s] = await as<{ status: string }>(db, 'service', `select (settle_order($1, 'filled', $2, $3, 0, 0, $4)).status`, [
+        t!.id, qty.toString(), cash.toString(), JSON.stringify({ context: { mcap_usd: mcap } }),
+      ]);
+      return s!.status;
+    };
+    expect(await fill('buy', UNIT / 10n, 1000n, -UNIT / 10n, 5000)).toBe('filled');
+    // the pool was drained: selling everything returned 0.0001 SOL less than the 0.001 SOL of fees
+    expect(await fill('sell', 1000n, -1000n, -900_000n, 0)).toBe('filled');
+    const [p] = await as<{ qty: string; cost: string; realised: string; cash: string; ledger: string }>(db, 'service',
+      `select p.qty_atoms::text qty, p.cost_lamports::text cost, p.realised_lamports::text realised, a.cash::text cash,
+              (select sum(delta)::text from ledger where account_id = a.id) ledger
+         from positions p join accounts a on a.id = p.account_id where p.account_id = $1`, [a.id]);
+    expect(p).toMatchObject({ qty: '0', cost: '0', realised: String(-UNIT / 10n - 900_000n) });
+    expect(p!.cash).toBe(p!.ledger); // cash = Σ ledger still holds
+  });
+});

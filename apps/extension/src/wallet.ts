@@ -4,7 +4,7 @@ import type { Chain } from '@trench/shared';
 import { latencyMs, type Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS } from './chains.ts';
 import {
-  applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill,
+  applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill, triggerMcap,
   type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
 } from './ledger.ts';
 import * as api from './api.ts';
@@ -90,7 +90,7 @@ export async function placeOrder(input: OrderInput): Promise<Trade> {
       latencyMs: latency,
       priceUsd: pool.priceUsd,
       nativeUsd: pool.nativeUsd,
-      mcapUsd: pool.context.mcap_usd,
+      mcapUsd: pool.drained ? 0 : pool.context.mcap_usd, // a rugged coin is worth ~nothing
       dex: pool.context.dex,
       pair: pool.context.pair,
       synced: false,
@@ -172,7 +172,7 @@ export async function checkOrders(): Promise<void> {
     const markets = await fetchMarkets(open);
     for (const o of open) {
       const m = markets.get(`${o.chain}:${o.address}`);
-      if (!m || !orderHit(o, m.context.mcap_usd)) continue;
+      if (!m || !orderHit(o, triggerMcap(o.side, m))) continue;
       // the order may have been cancelled (or its position closed) since we read it
       if ((await load()).orders.find((x) => x.id === o.id)?.status !== 'open') continue;
       let result: { tradeId?: string; error?: string; ok: boolean };

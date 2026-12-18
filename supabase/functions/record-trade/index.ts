@@ -99,12 +99,12 @@ async function record(userId: string, account: Account, t: SyncTrade, m: ServerM
     p_trade: trade.id,
     p_status: 'filled',
     p_qty_delta: (t.side === 'buy' ? atoms : -atoms).toString(),
-    p_cash_delta: (t.side === 'buy' ? -units : units).toString(),
+    p_cash_delta: (t.side === 'buy' ? -units : units).toString(), // a sell's units are signed (below 0: a drained pool)
     p_fee: toUnits(t.fee).toString(),
     p_priority_fee: '0',
     p_meta: {
       // what the trade paid per token, fees and impact included
-      price_usd: m && m.nativeUsd > 0 ? (t.native * m.nativeUsd) / t.qty : null,
+      price_usd: m && m.nativeUsd > 0 && t.native > 0 ? (t.native * m.nativeUsd) / t.qty : null,
       context: {
         mcap_usd: t.mcapUsd, via: 'extension', filled_at: new Date(t.at).toISOString(),
         verified: !unverified, check: unverified, server_mcap_usd: m?.mcapUsd ?? null, server_source: m?.source ?? null,

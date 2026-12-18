@@ -51,7 +51,10 @@ Every pool read from the chain is remembered per coin with its supply (`knownPoo
 DexScreener nor GeckoTerminal names one (GeckoTerminal refuses past ~30 calls a minute). The extension keeps the list in
 `chrome.storage.local` (`trench.pools`), so a cold background worker still prices coins it has seen.
 A pool read from the chain holding under $100 of the chain's coin is drained (a rug): price and market cap are 0, the
-panel shows "Pool emptied", and fills still sell into what is left (about nothing), so positions are valued at ~0. Uniswap v4 pools (RH) can't be read on chain: listings only.
+panel shows "Pool emptied", and fills still sell into what is left (about nothing), so positions are valued at ~0.
+Fills there record market cap 0; `record-trade` accepts them (and a sell's proceeds below 0, i.e. less than its fees,
+sent signed) and tags them verified when its own reading also sees the pool drained. Stop-losses and other sell orders
+fire on a drained coin (at 0); buy orders never fire into one. Uniswap v4 pools (RH) can't be read on chain: listings only.
 Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test.ts`.
 
 ## Server (Supabase)
@@ -91,8 +94,6 @@ Realtime for your own trades, 15 s polling otherwise).
 ## Open items
 
 - **Redeploy `record-trade`** so the server's check uses the supply fix (18 Dec 2026): `npx.cmd --yes supabase@3.6.0 functions deploy record-trade --use-api --yes`.
-- Selling a rugged position returns less than the network fee, so `record-trade` refuses it (`bad_amounts`) and the
-  site keeps the position open. Needs a rule for zero-value sells on the server.
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
 - Not available from free sources: Phishing, Pro traders; BSC/RH bundlers/snipers (Solana only for now).

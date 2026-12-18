@@ -67,7 +67,8 @@ export function syncBody(t: Trade) {
     chain: t.chain,
     address: t.address,
     side: t.side,
-    native: Math.abs(t.cashDelta),
+    // a sell's proceeds after fees, signed: a sell into a drained pool can return less than its fees
+    native: t.side === 'buy' ? -t.cashDelta : t.cashDelta,
     qty: Math.abs(t.qtyDelta),
     fee: t.platformFee + t.networkFee,
     mcapUsd: t.mcapUsd,

@@ -34,6 +34,13 @@ describe('parseSync', () => {
     expect(parseSync({ ...base, fee: 5 })).toEqual({ error: 'bad_fee' });
   });
 
+  it('accepts a sell into a drained pool: no market cap, proceeds below its fees', () => {
+    const rug = { ...base, side: 'sell' as const, native: -0.0009, fee: 0.001, mcapUsd: 0 };
+    expect(parseSync(rug)).toEqual(rug);
+    expect(parseSync({ ...rug, native: -0.002 })).toEqual({ error: 'bad_amounts' }); // can't lose more than the fees
+    expect(parseSync({ ...base, native: 0 })).toEqual({ error: 'bad_amounts' }); // a buy always spends something
+  });
+
   it('keeps names short and as text', () => {
     const t = parseSync({ ...base, symbol: 'X'.repeat(100) });
     expect('symbol' in t && t.symbol).toHaveLength(32);
@@ -53,6 +60,14 @@ describe('checkTrade', () => {
 
   it('refuses amounts that do not match the price', () => {
     expect(checkTrade({ ...base, qty: 10_000_000 }, market, now)).toBe('amount_mismatch'); // 10x the tokens for the money
+  });
+
+  it('confirms a sell at market cap 0 only when the server also sees the pool drained', () => {
+    const rug: SyncTrade = { ...base, side: 'sell', native: -0.0009, mcapUsd: 0 };
+    const drained: ServerMarket = { mcapUsd: 0, priceUsd: 0, nativeUsd: 56, source: 'pumpswap', drained: true };
+    expect(checkTrade(rug, drained, now)).toBeNull();
+    expect(checkTrade(rug, market, now)).toBe('mcap_mismatch');
+    expect(checkTrade(base, drained, now)).toBe('mcap_mismatch');
   });
 
   it('refuses late or unpriced trades', () => {
