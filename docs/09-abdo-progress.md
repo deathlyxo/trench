@@ -116,8 +116,11 @@ Realtime for your own trades, 15 s polling otherwise).
 - Padre's token route is confirmed (`/trade/<solana|bsc|robinhood>/<token>`, public pages) and parsed exactly. Axiom
   checked signed in (18 Dec 2026): token pages are `/token/<mint>?chain=sol`, the chart is TradingView in a same-origin
   blob iframe plotting USD market cap, symbol `AXIOM-CHART-V1|TOKEN|SOL|USD|1|<MINT>|<MINT>`; chart-lines.js draws avg
-  buy / sell and order lines at the right market caps. Padre's chart is still unchecked (needs a signed-in session).
-- Real Chrome not fully verified for: side-panel auto-open, chart lines on Padre (login needed).
+  buy / sell and order lines at the right market caps. Padre checked signed in too: its chart always plots USD *price*
+  (the Price/MCap toggle only relabels the axis), symbol `SOLANA-<POOL>` (the pool, matched via the market's pair);
+  lines are converted to price by `chartScale` and land on the matching market caps in both modes.
+- Real Chrome not fully verified for: side-panel auto-open (the chart lines were checked in a browser on GMGN, Axiom and
+  Padre by loading the built chart-lines.js into each page).
 - The site's live position values (holdings) are SOL-only; BSC/RH show "–".
 - When the site gets a real address: add it to the extension (`SITE_URL`, `link.ts` match in `manifest.json`) and to the
   Supabase auth redirect URLs.
