@@ -1174,8 +1174,10 @@ body:has(.scene.entering) .lnav { opacity: 0; }
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 230px; align-items: center; gap: 12px; padding: 28px 30px;
   border: 1px solid color-mix(in srgb, var(--tint) 30%, var(--line)); border-radius: var(--r-l); overflow: hidden;
   background: radial-gradient(70% 90% at 100% 40%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), var(--glass);
-  animation: camp-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation: lesson-in 0.3s ease-out both;
 }
+@keyframes lesson-in { from { opacity: 0; } }
+.prose { animation: lesson-in 0.3s 0.05s ease-out both; }
 .lesson-crumbs { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.88rem; margin-bottom: 10px; }
 .lesson-crumbs a { color: var(--muted); text-decoration: none; }
 .lesson-crumbs a:hover { color: var(--text); }
