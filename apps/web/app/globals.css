@@ -113,9 +113,13 @@ p { margin: 0; }
 @keyframes glow { 50% { box-shadow: 0 0 22px rgba(72, 255, 155, 1); filter: brightness(1.2); } }
 
 /* ---------- app shell (glass sidebar, ticker bar) ---------- */
+/* the sidebar's width is one animatable value: the page grid and the status bar both follow it */
+@property --side { syntax: '<length>'; inherits: true; initial-value: 268px; }
+html[data-side='mini'] { --side: 76px; }
+html.side-anim { transition: --side 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
 .side {
-  position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 26px 18px; display: flex; flex-direction: column; gap: 22px;
+  position: sticky; top: 0; height: 100vh; overflow: hidden; padding: 26px 16px 16px; display: flex; flex-direction: column; gap: 22px;
   background: linear-gradient(180deg, rgba(43, 47, 92, 0.35), rgba(255, 255, 255, 0.015) 40%);
   border-right: 1px solid var(--line);
 }
@@ -137,6 +141,35 @@ p { margin: 0; }
 .side-link[aria-current='page']::after { content: ''; position: absolute; right: 12px; width: 3px; height: 16px; border-radius: 2px; background: var(--glow); box-shadow: 0 0 10px var(--glow); }
 .side-link.soon { color: #6b736f; cursor: default; }
 .side-link.soon:hover { background: none; color: #6b736f; }
+.side-link svg { flex: none; }
+.side-label, .brand-word, .side-sub, .side-title, .badge { transition: opacity 0.2s; white-space: nowrap; }
+.side-toggle {
+  margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 10px 13px; border-radius: 12px; border: 1px solid transparent;
+  background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; text-align: left; transition: background 0.2s, color 0.2s;
+}
+.side-toggle:hover { background: var(--glass); color: var(--text); }
+.side-toggle svg { flex: none; }
+.side-toggle-arrow { transform-origin: 13px 10px; transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.side-hello { max-height: 220px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s, border-color 0.32s; overflow: hidden; }
+.side-title { max-height: 30px; transition: max-height 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, padding 0.32s; overflow: hidden; }
+@media (min-width: 961px) {
+  /* icons only: words fade out, the welcome and group titles fold away so the icons glide up */
+  html[data-side='mini'] .side-label, html[data-side='mini'] .brand-word, html[data-side='mini'] .side-sub, html[data-side='mini'] .badge { opacity: 0; pointer-events: none; }
+  html[data-side='mini'] .side-hello { max-height: 0; opacity: 0; padding-bottom: 0; border-color: transparent; }
+  html[data-side='mini'] .side-title { max-height: 6px; opacity: 0; padding-bottom: 0; }
+  html[data-side='mini'] .side-toggle-arrow { transform: scaleX(-1); }
+  html[data-side='mini'] .side-link[aria-current='page']::after { right: 4px; }
+  html[data-side='mini'] .side-top { padding-left: 18px; }
+}
+.side-top { transition: padding 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); }
+/* short screens: tighter spacing so the menu always fits without scrolling */
+@media (max-height: 820px) {
+  .side { gap: 14px; padding-top: 18px; }
+  .side-top { padding-bottom: 12px; }
+  .side-hello { gap: 8px; padding-bottom: 12px; }
+  .side-nav { gap: 10px; }
+  .side-link, .side-toggle { padding-top: 7px; padding-bottom: 7px; }
+}
 .badge { margin-left: auto; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(124, 116, 255, 0.16); color: #b7b2ff; }
 
 .shell-main { min-width: 0; display: flex; flex-direction: column; }
@@ -185,7 +218,7 @@ svg .swap-in { animation-name: fade-in; }
   .shell { grid-template-columns: 1fr; }
   .side { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; align-items: center; gap: 14px; padding: 12px 16px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(14px); }
   .side-top { border: 0; padding: 0; }
-  .side-sub, .side-welcome, .side-title, .side-link.soon, .side-hello .btn { display: none; }
+  .side-sub, .side-welcome, .side-title, .side-link.soon, .side-hello .btn, .side-toggle { display: none; }
   .side-hello { border: 0; padding: 0; order: 3; }
   .side-nav { display: flex; gap: 4px; }
   .side-group { display: flex; }
