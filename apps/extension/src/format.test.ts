@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { age, amount, pct, price, short, usd, usdSigned } from './format.ts';
+import { age, amount, parseMcap, pct, price, short, usd, usdSigned } from './format.ts';
 
 describe('format', () => {
   it('prices tiny memecoins with subscript zeros', () => {
@@ -20,5 +20,14 @@ describe('format', () => {
     expect(age(45)).toBe('45s');
     expect(age(7200)).toBe('2h');
     expect(short('So11111111111111111111111111111111111111112')).toBe('So11…1112');
+  });
+});
+
+describe('parseMcap', () => {
+  it('reads market caps as typed, with K / M / B', () => {
+    expect(['73000', '73K', '73k', '73.5K', '1.2M', '$2b', '1,250,000', ' 80 K '].map(parseMcap)).toEqual([73000, 73000, 73000, 73500, 1_200_000, 2e9, 1_250_000, 80000]);
+  });
+  it('is null for anything else', () => {
+    expect(['', 'K', '73X', '0', '-5K', 'abc', '1.2.3M'].map(parseMcap)).toEqual([null, null, null, null, null, null, null]);
   });
 });

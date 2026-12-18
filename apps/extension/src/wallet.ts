@@ -163,13 +163,16 @@ export const cancelOrder = (id: string) =>
     if (o?.status === 'open') Object.assign(o, { status: 'cancelled', closedAt: Date.now() });
   });
 
-/** Fires open limit / TP / SL orders whose trigger was crossed. Safe to call from any context: one runner at a time. */
-export async function checkOrders(): Promise<void> {
+/**
+ * Fires open limit / TP / SL orders whose trigger was crossed. Safe to call from any context: one runner at a time.
+ * With `at` (a live tick's market), checks only that coin's orders at that tick: a wick between two polls still fires.
+ */
+export async function checkOrders(at?: Market): Promise<void> {
   await navigator.locks.request(`${KEY}.orders`, { ifAvailable: true }, async (lock) => {
     if (!lock) return;
-    const open = (await load()).orders.filter((o) => o.status === 'open');
+    const open = (await load()).orders.filter((o) => o.status === 'open' && (!at || (o.chain === at.chain && o.address === at.address)));
     if (!open.length) return;
-    const markets = await fetchMarkets(open);
+    const markets = at ? new Map([[`${at.chain}:${at.address}`, at]]) : await fetchMarkets(open);
     for (const o of open) {
       const m = markets.get(`${o.chain}:${o.address}`);
       if (!m || !orderHit(o, triggerMcap(o.side, m))) continue;

@@ -49,3 +49,11 @@ export function age(seconds: number | null | undefined): string {
 export const ago = (ts: number, now = Date.now()) => age((now - ts) / 1000);
 
 export const short = (address: string, a = 4, b = 4) => (address.length > a + b + 1 ? `${address.slice(0, a)}…${address.slice(-b)}` : address);
+
+/** A market cap as people type it: "73000", "73K", "73.5k", "1.2M", "$2b" (commas and spaces ignored). Null if not one. */
+export function parseMcap(raw: string): number | null {
+  const m = /^\$?([\d.]+)([kmb])?$/i.exec(raw.replace(/[,\s]/g, ''));
+  if (!m) return null;
+  const n = Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]?.toLowerCase() as 'k' | 'm' | 'b'] ?? 1);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}

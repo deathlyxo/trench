@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { BREAKEVEN, avgPrices, exitValue, initialsPct, posKey, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { BREAKEVEN, avgPrices, exitValue, initialsPct, orderHit, posKey, triggerMcap, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
@@ -476,7 +476,7 @@ function renderQuote(m: Market) {
 
   const submit = $<HTMLButtonElement>('submit');
   submit.className = `cta ${buy ? 'buy' : 'sell'}`;
-  const triggerOk = state.mode === 'market' || parseNum($<HTMLInputElement>('trigger-mcap').value) != null;
+  const triggerOk = state.mode === 'market' || f.parseMcap($<HTMLInputElement>('trigger-mcap').value) != null;
   submit.disabled = state.sending || !valid || !triggerOk;
   submit.textContent = state.sending
     ? 'Sending…'
@@ -820,7 +820,7 @@ async function submit() {
   const amount = parseNum($<HTMLInputElement>('amount').value) ?? undefined;
   if (state.mode !== 'market') {
     try {
-      await wallet.addOrder({ market: m, kind: state.mode, targetMcap: parseNum($<HTMLInputElement>('trigger-mcap').value) ?? 0, amount, pct: state.sellPct });
+      await wallet.addOrder({ market: m, kind: state.mode, targetMcap: f.parseMcap($<HTMLInputElement>('trigger-mcap').value) ?? 0, amount, pct: state.sellPct });
       toast('Order placed. It fills when the market cap crosses your target, even with the panel closed.', 'ok');
       state.tab = 'orders';
       render();
@@ -1018,8 +1018,22 @@ async function refreshNative() {
 }
 
 // ── real-time positions: on-chain websockets (stream.ts) ─────────────────────
-const openKeys = () =>
-  Object.values(state.w?.positions ?? {}).filter((p) => p.qty > 0).map((p) => `${p.chain}:${p.address}`).sort().join(',');
+/** Coins to stream: open positions and coins with open orders (so a limit / TP / SL sees every tick, not a poll). */
+const watched = () => {
+  const w = state.w;
+  const keys = new Map<string, { chain: Chain; address: string }>();
+  for (const p of Object.values(w?.positions ?? {})) if (p.qty > 0) keys.set(`${p.chain}:${p.address}`, p);
+  for (const o of w?.orders ?? []) if (o.status === 'open') keys.set(`${o.chain}:${o.address}`, o);
+  return keys;
+};
+const openKeys = () => [...watched().keys()].sort().join(',');
+
+/** On every live tick: fire this coin's open orders the tick crossed, at that tick (polls every few seconds miss wicks). */
+function ordersOnTick(chain: Chain, address: string) {
+  const m = liveMarketFor(chain, address);
+  if (!m || !state.w?.orders.some((o) => o.chain === chain && o.address === address && orderHit(o, triggerMcap(o.side, m)))) return;
+  void wallet.checkOrders(m).catch(console.error);
+}
 
 /** API markets of everything we stream: the open token plus every open position. */
 const streamMarkets = new Map<string, Market>();
@@ -1049,12 +1063,13 @@ const streams = new LiveStreams((chain, address, tick) => {
   if (state.market?.chain === chain && state.market.address === address) safetySoon();
   const m = state.market;
   if (m && m.chain === chain && m.address === address) state.market = withLive(m);
+  ordersOnTick(chain, address);
   renderSoon();
 });
 
 /** Re-reads the API markets of open positions (pool address, supply, native price) and re-syncs the streams. */
 async function syncStreams() {
-  const open = Object.values(state.w?.positions ?? {}).filter((p) => p.qty > 0);
+  const open = [...watched().values()];
   const markets = await fetchMarkets(open, 10_000).catch(() => new Map<string, Market>());
   streamMarkets.clear();
   for (const [k, m] of markets) streamMarkets.set(k, m);
@@ -1092,7 +1107,7 @@ async function init() {
   wallet.onChange((w) => {
     const before = openKeys();
     state.w = w;
-    if (openKeys() !== before) void syncStreams(); // a position opened or closed
+    if (openKeys() !== before) void syncStreams(); // a position or order opened or closed
     renderTradeControls();
     render();
     if (!$('sheet').hidden) renderSheet();
@@ -1114,6 +1129,7 @@ async function init() {
       state.market = withLive(m);
       render();
     }
+    ordersOnTick(msg.chain as Chain, msg.address);
   });
   chrome.tabs.onUpdated.addListener((_id, info, tab) => {
     if (info.url && tab.active && tab.windowId === state.windowId) void detect(info.url);

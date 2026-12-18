@@ -26,7 +26,7 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
   (`filledMcap`: impact and coin tax in, our fee out), not the market cap before it; record-trade keeps the latter as
   `spot_mcap_usd` for its check.
 - **Trading:** Instant mode (P1–P3 presets, one-click; ✎ edits them in place, same positions, as white values in gray boxes; **Inits.** (sell
-  initials) at the right of the sell line sells just enough to take back what is still in the coin, `initialsPct`) and Advanced (limit, take-profit, stop-loss on market cap). Fills
+  initials) at the right of the sell line sells just enough to take back what is still in the coin, `initialsPct`) and Advanced (limit, take-profit, stop-loss on market cap); with the panel open, orders fire on every live tick of their coin (chart ticks for the coin on screen, chain streams for held coins and coins with open orders), so a wick between polls still fills; the poll is every 5 s open, 30 s closed; triggers accept 73K / 1.2M). Fills
   simulate fees, impact, slippage (`ledger.ts`, JJ's `_shared/fill.ts`). Repaired on load: fills whose recorded price is
   >10× off what they paid (`repairTrade`).
 - **Chart lines** on the site's TradingView chart: avg buy (green, dashed) / avg sell (red, dashed), and each open order
