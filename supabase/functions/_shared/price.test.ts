@@ -166,3 +166,44 @@ describe('v4Pool', () => {
     expect(r!.mcapUsd).toBeCloseTo(r!.priceUsd * 1e9, -1);
   });
 });
+
+describe('unlisted Uniswap v4 coins (RH)', () => {
+  // a fresh graduate DexScreener doesn't list yet: its pools come from the PoolManager's Initialize events. The launch
+  // pool is the oldest; a later spam pool holds almost nothing and must not win.
+  const FRESH = '0x7e57000000000000000000000000000000000001'; // its own coin: the reader caches per coin
+  const REAL = '0x' + '11'.repeat(32);
+  const SPAM = '0x' + '22'.repeat(32);
+  const topic = (v: string) => '0x' + v.slice(2).toLowerCase().padStart(64, '0');
+  const word = (v: bigint) => v.toString(16).padStart(64, '0');
+
+  it('reads every pool the events name and keeps the deepest', async () => {
+    const { readPrice } = await import('./price.ts');
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b));
+      if (u.includes(`/tokens/v1/robinhood/${WETH_RH}`)) return json([{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]);
+      if (u.includes('dexscreener')) return json([]);
+      if (!init?.body) return json({}); // GeckoTerminal, lift.fun: nothing
+      const { method, params } = JSON.parse(String(init.body));
+      if (method === 'eth_blockNumber') return json({ result: '0x6000000' });
+      if (method === 'eth_getLogs') {
+        // the coin as currency1 against native ETH: spam (newer) listed first, the real pool (older) second
+        return json({ result: params[0].topics.length === 3 ? [] : [
+          { topics: ['0x', SPAM, topic('0x0'), topic(FRESH)], blockNumber: '0x5f00002' },
+          { topics: ['0x', REAL, topic('0x0'), topic(FRESH)], blockNumber: '0x5f00001' },
+        ] });
+      }
+      const data: string = params[0].data;
+      const id = data.slice(10);
+      const result = data.startsWith('0x18160ddd') ? '0x' + word(10n ** 27n) // totalSupply: 1B
+        : data.startsWith('0x313ce567') ? '0x' + word(18n)
+        : data.startsWith('0xc815641c') ? '0x' + word(747848299030543428786048498154675n) + word(0n).repeat(3)
+        : data.startsWith('0xfa6793d5') ? '0x' + word(id === REAL.slice(2) ? 41100000000000000000000n : 4110000000000000000n)
+        : '0x';
+      return json({ result });
+    });
+    const r = await readPrice('robinhood', FRESH, { pairs: [] });
+    expect(r?.dex).toBe('uniswap-v4');
+    expect(r?.pair).toBe(REAL);
+  });
+});

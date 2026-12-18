@@ -435,11 +435,22 @@ async function readFresh(chain: PriceChain, address: string, opts: { pairs?: unk
     if (curve) return curve;
     // Uniswap v4 pools: DexScreener's pair address is the pool id (32 bytes)
     const v4 = mine.filter((p: any) => /^0x[0-9a-fA-F]{64}$/.test(p.pairAddress ?? '')).sort((a: any, b: any) => n(b.liquidity?.usd) - n(a.liquidity?.usd))[0];
-    const poolId = v4?.pairAddress ?? (known && /^0x[0-9a-fA-F]{64}$/.test(known.pair) ? known.pair : null) ?? (chain === 'robinhood' && !mine.length ? await liftPool(address).catch(() => null) : null);
+    // the listed pool, else the one read last time (both fast paths)
+    const poolId = v4?.pairAddress ?? (known && /^0x[0-9a-fA-F]{64}$/.test(known.pair) ? known.pair : null);
     if (poolId) {
       const tokens: [string, string] | undefined = v4 ? [v4.baseToken?.address ?? '', v4.quoteToken?.address ?? ''] : undefined;
       const r = await v4Pool(chain, poolId, address, nUsd, coinSupply, tokens).catch(() => null);
-      if (r) return r;
+      if (r && !r.drained) return r;
+    }
+    // nothing listed with liquidity outside v4: every v4 pool the coin has (lift.fun's API names one, the PoolManager's
+    // Initialize events all, so a fresh graduate is found before any listing), deepest wins. lift.fun's answer alone
+    // can be an empty pool (seen: a Pons coin), and the event names each pool's tokens where PositionManager can't.
+    if (chain === 'robinhood' && !mine.some((p: any) => n(p.liquidity?.usd) > 0 && !/^0x[0-9a-fA-F]{64}$/.test(p.pairAddress ?? ''))) {
+      const [lifted, logged] = await Promise.all([!mine.length ? liftPool(address).catch(() => null) : null, v4PoolsFromLogs(chain, address).catch(() => [])]);
+      const ids = [...new Set([...(lifted ? [lifted] : []), ...logged])].slice(0, 8);
+      const reads = (await Promise.all(ids.map((id) => v4Pool(chain, id, address, nUsd, coinSupply).catch(() => null)))).filter((r): r is Reading => !!r?.reserves);
+      const deepest = reads.sort((a, b) => b.reserves!.solReserve - a.reserves!.solReserve)[0];
+      if (deepest) return deepest;
     }
     const native = mine
       .filter((p: any) => same(chain, p.quoteToken?.address ?? '', NETWORK[chain].wrapped) && EVM_ADDRESS.test(p.pairAddress ?? '') && n(p.liquidity?.usd) > 0)
@@ -674,6 +685,34 @@ export async function evmCurve(chain: PriceChain, address: string, nUsd: number,
 }
 
 const v4Keys = new Map<string, { currency0: string; currency1: string } | null>();
+
+const v4Found = new Map<string, { at: number; ids: string[] }>();
+/**
+ * A coin's Uniswap v4 pools from the PoolManager's Initialize events (the coin as either currency), oldest first (the
+ * launch or graduation pool comes first; anyone can add empty pools after it: seen 6-9 per coin), kept
+ * a minute. Finds a pool before any listing does (seen: Pons v2 curves graduate into a v4 pool DexScreener lists later),
+ * and seeds each pool's two tokens, which PositionManager doesn't always know.
+ */
+async function v4PoolsFromLogs(chain: PriceChain, address: string): Promise<string[]> {
+  const v4 = chain === 'robinhood' ? UNISWAP_V4.robinhood : null;
+  if (!v4) return [];
+  const key = `${chain}:${address}`;
+  const hit = v4Found.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.ids;
+  const head = await rpcJson(EVM_RPC[chain]!, { jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] });
+  const from = '0x' + Math.max(0, Number(head?.result ?? 0) - UNISWAP_V4.initializeLookback).toString(16);
+  const coin = '0x' + pad(address);
+  const logs = (await Promise.all([[UNISWAP_V4.initializeTopic, null, coin], [UNISWAP_V4.initializeTopic, null, null, coin]].map((topics) =>
+    rpcJson(EVM_RPC[chain]!, { jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: v4.poolManager, fromBlock: from, toBlock: 'latest', topics }] })
+      .then((d) => (Array.isArray(d?.result) ? d.result : [])).catch(() => []),
+  ))).flat() as { topics: string[]; blockNumber: string }[];
+  const ids = logs.sort((a, b) => Number(a.blockNumber) - Number(b.blockNumber)).map((l) => {
+    v4Keys.set(l.topics[1], { currency0: addressOf(l.topics[2]), currency1: addressOf(l.topics[3]) });
+    return l.topics[1];
+  });
+  v4Found.set(key, { at: Date.now(), ids });
+  return ids;
+}
 const tokenDecimals = new Map<string, number>();
 /** A Uniswap v4 pool on RH, read through Uniswap's StateView: price from slot0, depth from the active range's liquidity. */
 export async function v4Pool(

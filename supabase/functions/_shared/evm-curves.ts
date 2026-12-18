@@ -81,7 +81,12 @@ export const UNISWAP_V4 = {
   robinhood: {
     stateView: '0xf3334192d15450cdd385c8b70e03f9a6bd9e673b',
     positionManager: '0x58daec3116aae6d93017baaea7749052e8a04fa7',
+    poolManager: '0x8366a39cc670b4001a1121b8f6a443a643e40951',
   },
+  /** PoolManager event Initialize(id indexed, currency0 indexed, currency1 indexed, fee, tickSpacing, hooks, …) */
+  initializeTopic: '0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438',
+  /** how far back to look for a coin's pools: ~6 days of RH blocks (a coin older than that is listed) */
+  initializeLookback: 5_000_000,
   /** StateView: getSlot0(bytes32) → (sqrtPriceX96, tick, protocolFee, lpFee); getLiquidity(bytes32) → L */
   getSlot0: '0xc815641c',
   getLiquidity: '0xfa6793d5',
