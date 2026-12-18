@@ -4,26 +4,29 @@
   color-scheme: dark;
 
   /* surfaces */
-  --t-bg: #0a0b0d;
-  --t-surface: #121418;
-  --t-surface-2: #181b21;
-  --t-surface-hover: #1e222a;
-  --t-border: #222630;
-  --t-border-strong: #2e3440;
+  --t-bg: #08090b;
+  --t-surface: #0f1114;
+  --t-surface-2: rgba(255, 255, 255, 0.035);
+  --t-surface-hover: rgba(255, 255, 255, 0.055);
+  --t-border: rgba(255, 255, 255, 0.065);
+  --t-border-strong: rgba(255, 255, 255, 0.13);
+  --t-highlight: rgba(255, 255, 255, 0.04); /* 1px top sheen on cards */
 
   /* text */
-  --t-text: #e8eaee;
-  --t-text-muted: #858c99;
-  --t-text-faint: #5b616d;
+  --t-text: #eef0f3;
+  --t-text-muted: #8b919c;
+  --t-text-faint: #565c66;
 
   /* brand + states */
-  --t-accent: #9ef01a;
-  --t-accent-ink: #0a0b0d;
-  --t-accent-soft: rgba(158, 240, 26, 0.12);
-  --t-up: #22d58b;
-  --t-up-soft: rgba(34, 213, 139, 0.12);
-  --t-down: #ff5468;
-  --t-down-soft: rgba(255, 84, 104, 0.12);
+  --t-accent: #48ff9b;
+  --t-accent-ink: #06140d;
+  --t-accent-soft: rgba(72, 255, 155, 0.1);
+  --t-up: #2fd18b;
+  --t-up-soft: rgba(47, 209, 139, 0.1);
+  --t-up-line: rgba(47, 209, 139, 0.28);
+  --t-down: #ff5c6c;
+  --t-down-soft: rgba(255, 92, 108, 0.1);
+  --t-down-line: rgba(255, 92, 108, 0.28);
   --t-warn: #f6b83c;
   --t-warn-soft: rgba(246, 184, 60, 0.1);
   --t-paper: #f6b83c; /* marks anything that is simulated money */
@@ -42,11 +45,11 @@
   --t-fs-lg: 14px;
   --t-fs-xl: 18px;
   --t-fw-medium: 500;
-  --t-fw-bold: 650;
+  --t-fw-bold: 600;
 
   /* shape + spacing */
-  --t-radius-sm: 6px;
-  --t-radius: 10px;
+  --t-radius-sm: 8px;
+  --t-radius: 14px;
   --t-radius-pill: 999px;
   --t-space-1: 4px;
   --t-space-2: 6px;
