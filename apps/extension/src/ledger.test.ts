@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, filledMcap, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, filledMcap, initialsPct, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -277,5 +277,18 @@ describe('repairMcap', () => {
     expect(repairMcap(fromChart, 1e9)).toBe(fromChart);
     const rug = trade({ side: 'sell', qtyDelta: -1000, cashDelta: -0.0009, mcapUsd: 0 });
     expect(repairMcap(rug, 1e9)).toBe(rug);
+  });
+});
+
+describe('initialsPct', () => {
+  it('sells just enough to take back what is still in (rounded up to 0.1%)', () => {
+    expect(initialsPct({ qty: 1000, bought: 1, sold: 0 }, 3)).toBe(33.4); // 1 in, worth 3: sell a third
+    expect(initialsPct({ qty: 1000, bought: 2, sold: 0.5 }, 3)).toBe(50); // 1.5 still in after an earlier sale
+  });
+  it('is null when it would sell everything, nothing is held, or the initials are already out', () => {
+    expect(initialsPct({ qty: 1000, bought: 1, sold: 0 }, 0.8)).toBeNull(); // down: not worth what went in
+    expect(initialsPct({ qty: 1000, bought: 1, sold: 0 }, 1)).toBeNull();
+    expect(initialsPct({ qty: 0, bought: 1, sold: 2 }, 0)).toBeNull();
+    expect(initialsPct({ qty: 500, bought: 1, sold: 1.2 }, 2)).toBeNull(); // already took more than went in
   });
 });

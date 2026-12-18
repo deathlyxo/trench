@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { BREAKEVEN, avgPrices, exitValue, posKey, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { BREAKEVEN, avgPrices, exitValue, initialsPct, posKey, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
@@ -581,11 +581,19 @@ function renderInstantStats(m: Market) {
   $('it-buy-bal').textContent = `${f.amount(w.balances[m.chain])} ${c.native}`;
   const worth = p && p.qty > 0 ? exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed) : 0;
   asMoney($('it-sell-bal')).textContent = `Holding ${money(worth, m.chain, m.nativeUsd)}`;
+  const initials = $<HTMLButtonElement>('it-initials');
   if (!p) {
     for (const id of ['it-s-bal', 'it-s-bought', 'it-s-sold', 'it-s-pnl']) signed($(id), '–', 0);
+    Object.assign(initials, { disabled: true, title: 'Buy first' });
     return;
   }
   const exit = exitValue({ ...m.pool, decimals: 0 }, m.chain, p.qty, w.settings.speed);
+  const takeBack = initialsPct(p, exit);
+  initials.disabled = takeBack == null;
+  initials.dataset.pct = String(takeBack ?? '');
+  initials.title = takeBack != null
+    ? `Sells ${takeBack}% to take back the ${money(p.bought - p.sold, m.chain, m.nativeUsd)} still in, so the rest rides for free`
+    : p.qty > 0 && p.bought - p.sold > 0 ? 'Not worth more than you put in yet' : 'Nothing left to take back';
   const pnl = p.realised + (p.qty > 0 ? exit - p.cost : 0);
   const pct = p.bought ? (pnl / p.bought) * 100 : 0;
   // what the holding is worth now (after selling it all, fees and impact included), not a token count
@@ -923,6 +931,13 @@ function wire() {
   const setMode = (mode: 'instant' | 'advanced') => void wallet.updateSettings({ mode });
   $('mode-instant').onclick = () => setMode('instant');
   $('mode-advanced').onclick = () => setMode('advanced');
+  $('it-initials').onclick = () => {
+    const m = state.market;
+    const pct = Number($('it-initials').dataset.pct);
+    if (!m || !(pct > 0)) return;
+    const inst = state.w!.settings.instant;
+    void instantTrade('sell', pct, inst.sell[Math.min(2, inst.activeSell)], $<HTMLButtonElement>('it-initials'));
+  };
   $('it-edit').onclick = () => {
     state.editPresets = !state.editPresets;
     (document.activeElement as HTMLElement | null)?.blur();

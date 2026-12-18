@@ -25,7 +25,8 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
 - **Entries and exits** (panel, Activity, chart lines, profile) are the market cap each fill actually executed at
   (`filledMcap`: impact and coin tax in, our fee out), not the market cap before it; record-trade keeps the latter as
   `spot_mcap_usd` for its check.
-- **Trading:** Instant mode (P1–P3 presets, one-click) and Advanced (limit, take-profit, stop-loss on market cap). Fills
+- **Trading:** Instant mode (P1–P3 presets, one-click; ✎ edits them as white values in gray boxes; **Sell initials**
+  above PnL sells just enough to take back what is still in the coin, `initialsPct`) and Advanced (limit, take-profit, stop-loss on market cap). Fills
   simulate fees, impact, slippage (`ledger.ts`, JJ's `_shared/fill.ts`). Repaired on load: fills whose recorded price is
   >10× off what they paid (`repairTrade`).
 - **Chart lines** on the site's TradingView chart: avg buy (green, dashed) / avg sell (red, dashed), and each open order
@@ -58,7 +59,7 @@ A coin no listing prices from the chain yet is found from its own latest transac
 deepest pool wins); a migrated Meteora coin on the "Customizable" fee option is found that way too (its DAMM v2 pool
 can't be derived). flap.sh coins can tax buys and sells (seen 9-10%): the rate rides on the market's pool (`taxBps`) and
 every fill, quote and exit value pays it; Token info shows it. Launchpads' own swap fees (about 1%) are not modelled.
-Free RPCs drop calls under load: every RPC call is retried once. `scripts/audit-trenches.ts` re-runs the live check
+Free RPCs drop calls under load: every RPC call is retried once. `scripts/audit-trenches.ts` (4 coins at a time, so it measures what users see, not its own burst) re-runs the live check
 against GMGN's Trenches (instructions in the file). **Market cap = price × the chain's supply**, as GMGN, Axiom and Padre count it: the mint's supply on Solana,
 totalSupply on BSC/RH with burned tokens included (`chainSupply`, cached 10 min). DexScreener's own market cap uses its
 "circulating" guess (seen: 208M of a 1B BSC coin, every market cap 4.8x low, chart lines drawn off-screen), so it is only

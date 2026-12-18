@@ -513,3 +513,14 @@ export function summary(s: WalletState, nativeUsd: Partial<Record<Chain, number>
     winRate: decided ? wins / decided : null, closed: decided + breakeven, wins, losses, breakeven,
   };
 }
+
+/**
+ * "Sell initials": the % of the holding to sell to take back what is still in the coin (bought − already sold), so the
+ * rest rides for free. Priced off the value of selling it all (more impact than a part), so it errs on getting a
+ * little more back. Null when nothing is held, nothing is left to take back, or the holding is worth no more than that.
+ */
+export function initialsPct(p: { qty: number; bought: number; sold: number }, exitAll: number): number | null {
+  const owed = p.bought - p.sold;
+  if (!(p.qty > 0) || !(owed > 0) || !(exitAll > owed)) return null;
+  return Math.ceil((owed / exitAll) * 1000) / 10; // one decimal, rounded up
+}

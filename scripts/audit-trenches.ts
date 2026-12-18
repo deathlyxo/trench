@@ -23,7 +23,16 @@ const CHAIN: Record<string, 'solana' | 'bsc' | 'robinhood'> = { sol: 'solana', b
 const cards = JSON.parse(readFileSync(process.argv[2]!, 'utf8')) as Card[];
 await Promise.all(Object.values(CHAIN).map((c) => nativeUsd(c)));
 
-const rows = await Promise.all(cards.map(async (c) => {
+// 4 coins at a time, like the panel's background reads: all at once gets the free RPCs and four.meme to refuse us
+// (four.meme bans for 15 minutes), which shows as slow reads and missing pictures that real use doesn't have
+const limit = <T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> => {
+  const out: R[] = [];
+  let next = 0;
+  return Promise.all(Array.from({ length: n }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await f(items[i]!); }
+  })).then(() => out);
+};
+const rows = await limit(cards, 4, async (c) => {
   const chain = CHAIN[c.chain] ?? 'solana';
   const address = chain === 'solana' ? c.addr : c.addr.toLowerCase();
   const t0 = Date.now();
@@ -32,7 +41,7 @@ const rows = await Promise.all(cards.map(async (c) => {
   const t1 = Date.now();
   const img = await Promise.race([tokenImage(chain, address).catch(() => ''), new Promise<string>((res) => setTimeout(() => res('timeout'), 8000))]);
   return { c, chain, r, tPrice, img: img === 'timeout' ? 'TIMEOUT' : img ? 'ok' : 'NONE', tImg: Date.now() - t1 };
-}));
+});
 
 rows.sort((a, b) => a.chain.localeCompare(b.chain) || a.c.page.localeCompare(b.c.page));
 for (const { c, chain, r, tPrice, img, tImg } of rows) {
