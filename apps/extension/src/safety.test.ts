@@ -60,4 +60,22 @@ describe('tokenSafety', () => {
     expect(value(s, 'LP burned')).toMatchObject({ value: '100.0%', health: 'good' });
     expect(value(s, 'Dex Paid')).toMatchObject({ value: 'Unpaid', health: 'bad' });
   });
+
+  it('BSC / RH: what GoPlus does not know yet shows "–", not 0 or "No"', async () => {
+    // a fresh coin: no record at all; a v4 coin: every listed holder is a contract and LP shares are not counted
+    serve({ 'api.gopluslabs.io': { result: {} }, 'api.dexscreener.com': { orders: [] } });
+    const fresh = await tokenSafety('bsc', '0xnew', []).full;
+    for (const label of ['Top 10', 'Dev', 'Holders', 'Honeypot', 'Mintable', 'Tax']) expect(value(fresh, label)).toMatchObject({ value: '–', health: 'neutral' });
+    serve({
+      'api.gopluslabs.io': { result: { '0xv4': {
+        holder_count: '6', creator_percent: '0', buy_tax: '0', sell_tax: '0', is_honeypot: '0', is_mintable: '0',
+        holders: [{ address: '0xhook', percent: '0.9', is_contract: 1 }], lp_holders: [{ address: '0xposm', percent: '1', NFT_list: [{ NFT_id: '7' }] }],
+      } } },
+      'api.dexscreener.com': { orders: [] },
+    });
+    const v4 = await tokenSafety('robinhood', '0xv4', []).full;
+    expect(value(v4, 'Top 10')).toMatchObject({ value: '–' });
+    expect(value(v4, 'Holders')).toMatchObject({ value: '6' });
+    expect(value(v4, 'LP burned')).toBeUndefined();
+  });
 });

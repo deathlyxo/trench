@@ -461,6 +461,20 @@ export function rounds(trades: Trade[]): Round[] {
 export const triggerMcap = (side: Side, m: { drained?: boolean; context: { mcap_usd: number | null } }) =>
   m.drained ? (side === 'sell' ? 0 : null) : m.context.mcap_usd;
 
+/**
+ * Why a trigger can't be placed, or null: a limit buy and a stop loss sit below the market cap now, a take profit above
+ * it. A trigger on the wrong side fires at once (seen: a stop loss left at the take profit's 2x target sold the whole
+ * position the moment it was placed).
+ */
+export function triggerProblem(kind: 'limit' | 'tp' | 'sl', target: number, current: number): string | null {
+  if (!(target > 0)) return 'Enter a target market cap';
+  if (!(current > 0)) return null; // no price to compare with (a drained coin): the order waits for one
+  const now = `the market cap now ($${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(current)})`;
+  if (kind === 'tp') return target > current ? null : `A take profit must be above ${now}`;
+  if (target < current) return null;
+  return kind === 'sl' ? `A stop loss must be below ${now}` : `A limit buy must be below ${now}. Use Market to buy now`;
+}
+
 /** Should this open order fire at the given market cap? */
 export const orderHit = (o: Order, mcapUsd: number | null) =>
   o.status === 'open' && mcapUsd != null && (o.dir === 'below' ? mcapUsd <= o.targetMcap : mcapUsd >= o.targetMcap);

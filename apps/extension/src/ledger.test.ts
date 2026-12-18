@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, filledMcap, initialsPct, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, filledMcap, initialsPct, rounds, triggerProblem, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -290,5 +290,22 @@ describe('initialsPct', () => {
     expect(initialsPct({ qty: 1000, bought: 1, sold: 0 }, 1)).toBeNull();
     expect(initialsPct({ qty: 0, bought: 1, sold: 2 }, 0)).toBeNull();
     expect(initialsPct({ qty: 500, bought: 1, sold: 1.2 }, 2)).toBeNull(); // already took more than went in
+  });
+});
+
+describe('triggerProblem', () => {
+  it('accepts limit buys and stop losses below the price, take profits above it', () => {
+    expect(triggerProblem('limit', 70_000, 80_000)).toBeNull();
+    expect(triggerProblem('sl', 50_000, 80_000)).toBeNull();
+    expect(triggerProblem('tp', 160_000, 80_000)).toBeNull();
+  });
+  it('refuses a trigger on the side that would fire at once', () => {
+    expect(triggerProblem('sl', 160_000, 80_000)).toMatch(/stop loss must be below/); // the TP target carried over
+    expect(triggerProblem('tp', 70_000, 80_000)).toMatch(/take profit must be above/);
+    expect(triggerProblem('limit', 90_000, 80_000)).toMatch(/limit buy must be below.*Market/);
+    expect(triggerProblem('limit', 0, 80_000)).toMatch(/Enter a target/);
+  });
+  it('lets an order wait when there is no price to compare with', () => {
+    expect(triggerProblem('sl', 50_000, 0)).toBeNull();
   });
 });

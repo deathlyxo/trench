@@ -94,22 +94,47 @@ async function evm(chain: Chain, address: string, pools: Set<string>): Promise<S
   if (!id) return [];
   const d = await getJson(`https://api.gopluslabs.io/api/v1/token_security/${id}?contract_addresses=${address}`);
   const g = (Object.values(d?.result ?? {})[0] ?? {}) as any;
+  return goplusStats(g, pools);
+}
+
+const unknown = (title: string, label: string): Stat => ({ label, value: '–', health: 'neutral', title: `${title} (not known yet)` });
+const has = (v: unknown) => v !== undefined && v !== null && v !== '';
+
+/**
+ * GoPlus's token record as Token info stats. A field it doesn't have shows "–", never 0 or "No": a coin too new for
+ * GoPlus showed "Holders 0, Top 10 0.0%, Dev 0.0%, Honeypot No" as if checked (seen on fresh BSC and RH coins).
+ */
+export function goplusStats(g: any, pools: Set<string>): Stat[] {
   // contracts (launchpad curves like four.meme's, pools, lockers) aren't holders who can dump
-  const people = (g.holders ?? []).filter((h: any) => !pools.has(String(h.address).toLowerCase()) && !h.is_locked && Number(h.is_contract) !== 1);
+  const all = g.holders ?? [];
+  const people = all.filter((h: any) => !pools.has(String(h.address).toLowerCase()) && !h.is_locked && Number(h.is_contract) !== 1);
   const top10 = people.slice(0, 10).reduce((s: number, h: any) => s + n(h.percent) * 100, 0);
   const dev = n(g.creator_percent) * 100;
   const tax = Math.max(n(g.buy_tax), n(g.sell_tax)) * 100;
+  const lpAll = (g.lp_holders ?? []).reduce((s: number, h: any) => s + n(h.percent) * 100, 0);
   const burnt = (g.lp_holders ?? []).filter((h: any) => h.is_locked || /^0x0{36}dead$|^0x0{40}$/i.test(String(h.address))).reduce((s: number, h: any) => s + n(h.percent) * 100, 0);
+  const yn = (v: unknown, yes: boolean, label: string, title: string) => (has(v) ? yesNo(yes, label, title) : unknown(title, label));
   const stats: Stat[] = [
-    { label: 'Top 10', value: pct(top10), health: top10 > TOP10_MAX ? 'bad' : 'good', title: 'Share held by the 10 largest wallets (pools and locks left out)' },
-    { label: 'Dev', value: pct(dev), health: dev > DEV_MAX ? 'bad' : 'good', title: "Share still in the creator's wallet" },
-    { label: 'Holders', value: n(g.holder_count).toLocaleString('en'), health: 'neutral' },
-    yesNo(g.is_honeypot === '1', 'Honeypot', 'Can holders be blocked from selling?'),
-    yesNo(g.is_mintable === '1', 'Mintable', 'Can the owner print more coins?'),
-    yesNo(g.transfer_pausable === '1' || g.is_blacklisted === '1', 'Freeze', 'Can the owner pause transfers or blacklist holders?'),
-    { label: 'Tax', value: pct(tax), health: tax > TAX_MAX ? 'bad' : 'good', title: 'Highest of the buy and sell tax' },
+    people.length
+      ? { label: 'Top 10', value: pct(top10), health: top10 > TOP10_MAX ? 'bad' : 'good', title: 'Share held by the 10 largest wallets (pools and locks left out)' }
+      : unknown('Share held by the 10 largest wallets', 'Top 10'), // none listed, or every listed holder is a pool / contract
+    has(g.creator_percent)
+      ? { label: 'Dev', value: pct(dev), health: dev > DEV_MAX ? 'bad' : 'good', title: "Share still in the creator's wallet" }
+      : unknown("Share still in the creator's wallet", 'Dev'),
+    has(g.holder_count) && n(g.holder_count) > 0
+      ? { label: 'Holders', value: n(g.holder_count).toLocaleString('en'), health: 'neutral', title: 'Wallets holding the coin' }
+      : unknown('Wallets holding the coin', 'Holders'),
+    yn(g.is_honeypot, g.is_honeypot === '1', 'Honeypot', 'Can holders be blocked from selling?'),
+    yn(g.is_mintable, g.is_mintable === '1', 'Mintable', 'Can the owner print more coins?'),
+    yn(g.transfer_pausable ?? g.is_blacklisted, g.transfer_pausable === '1' || g.is_blacklisted === '1', 'Freeze', 'Can the owner pause transfers or blacklist holders?'),
+    has(g.buy_tax) || has(g.sell_tax)
+      ? { label: 'Tax', value: pct(tax), health: tax > TAX_MAX ? 'bad' : 'good', title: 'Highest of the buy and sell tax' }
+      : unknown('Highest of the buy and sell tax', 'Tax'),
   ];
-  if ((g.lp_holders ?? []).length) stats.push({ label: 'LP burned', value: pct(burnt), health: burnt >= 90 ? 'good' : 'bad', title: 'Share of pool liquidity burned or locked (so it cannot be pulled)' });
+  // LP shares only mean something for a pool whose LP is a token GoPlus can count: Uniswap v3 / v4 positions are NFTs
+  // (`NFT_list`) whose holder address doesn't say whether they're locked, which showed a red "0%" on every RH coin
+  const nftPositions = (g.lp_holders ?? []).some((h: any) => Array.isArray(h.NFT_list) && h.NFT_list.length);
+  if (lpAll >= 50 && !nftPositions) stats.push({ label: 'LP burned', value: pct(burnt), health: burnt >= 90 ? 'good' : 'bad', title: 'Share of pool liquidity burned or locked (so it cannot be pulled)' });
   return stats;
 }
 

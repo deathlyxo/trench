@@ -4,7 +4,7 @@ import type { Chain } from '@trench/shared';
 import { latencyMs, type Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS } from './chains.ts';
 import {
-  applyTrade, emptyState, migrate, orderHit, posKey, precheck, repairMcap, simulateFill, triggerMcap,
+  applyTrade, emptyState, migrate, orderHit, posKey, precheck, repairMcap, simulateFill, triggerMcap, triggerProblem,
   type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
 } from './ledger.ts';
 import * as api from './api.ts';
@@ -138,7 +138,8 @@ export function addOrder(o: NewOrder): Promise<Order> {
     if (side === 'buy' && (o.amount ?? 0) > s.balances[o.market.chain]) throw new Error(`Not enough ${CHAINS[o.market.chain].native}`);
     if (side === 'sell' && !((s.positions[posKey(o.market.chain, o.market.address)]?.qty ?? 0) > 0)) throw new Error("You don't hold this token");
     if (side === 'sell' && !((o.pct ?? 0) > 0)) throw new Error('Choose how much to sell');
-    if (!(o.targetMcap > 0)) throw new Error('Enter a target market cap');
+    const problem = triggerProblem(o.kind as 'limit' | 'tp' | 'sl', o.targetMcap, current);
+    if (problem) throw new Error(problem);
     const order: Order = {
       ...meta(o.market),
       id: crypto.randomUUID(),
@@ -146,7 +147,7 @@ export function addOrder(o: NewOrder): Promise<Order> {
       kind: o.kind,
       side,
       targetMcap: o.targetMcap,
-      dir: o.kind === 'tp' ? 'above' : o.kind === 'sl' ? 'below' : o.targetMcap < current ? 'below' : 'above',
+      dir: o.kind === 'tp' ? 'above' : 'below', // a limit buy waits for the price to drop to it (checked above)
       amount: side === 'buy' ? o.amount : undefined,
       pct: side === 'sell' ? Math.min(100, o.pct ?? 100) : undefined,
       status: 'open',

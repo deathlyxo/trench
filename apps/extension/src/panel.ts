@@ -6,7 +6,7 @@ import type { Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS, networkFee } from './chains.ts';
 import { preTradeTips } from './coach.ts';
 import * as f from './format.ts';
-import { BREAKEVEN, avgPrices, exitValue, initialsPct, orderHit, posKey, triggerMcap, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
+import { BREAKEVEN, avgPrices, exitValue, filledMcap, initialsPct, orderHit, posKey, triggerMcap, triggerProblem, quote, rounds, summary, type Round, type InstantPreset, type LivePool, type Order, type Position, type Trade, type WalletState } from './ledger.ts';
 import { applyTick, fetchMarket, fetchMarkets, nativeUsd, resolvePage, withLive, type Market } from './market.ts';
 import { LiveStreams, streamKind } from './stream.ts';
 import { LIVE_TICK, type LiveTick } from './lines-protocol.ts';
@@ -372,7 +372,8 @@ function renderTradeControls() {
     ...modes.map(([k, label]) => {
       const b = el('button', '', label);
       b.setAttribute('aria-pressed', String(state.mode === k));
-      b.onclick = () => ((state.mode = k), renderTradeControls(), render());
+      // each mode starts from its own default target: a take profit's 2x left in place made a stop loss fire at once
+      b.onclick = () => (($<HTMLInputElement>('trigger-mcap').value = ''), (state.mode = k), renderTradeControls(), render());
       return b;
     }),
   );
@@ -476,7 +477,10 @@ function renderQuote(m: Market) {
 
   const submit = $<HTMLButtonElement>('submit');
   submit.className = `cta ${buy ? 'buy' : 'sell'}`;
-  const triggerOk = state.mode === 'market' || f.parseMcap($<HTMLInputElement>('trigger-mcap').value) != null;
+  const triggerNote = state.mode === 'market' ? null
+    : triggerProblem(state.mode, f.parseMcap($<HTMLInputElement>('trigger-mcap').value) ?? 0, m.context.mcap_usd ?? 0);
+  if (triggerNote && $<HTMLInputElement>('trigger-mcap').value) $('quote').append(el('div', '', '', [el('span', '', '⚠'), el('b', '', triggerNote)]));
+  const triggerOk = !triggerNote;
   submit.disabled = state.sending || !valid || !triggerOk;
   submit.textContent = state.sending
     ? 'Sending…'
@@ -617,8 +621,8 @@ async function instantTrade(side: 'buy' | 'sell', value: number, preset: Instant
     });
     const c = CHAINS[m.chain];
     if (t.status !== 'filled') toast(STATUS_TEXT[t.status] ?? t.status, 'fail');
-    else if (side === 'buy') toast(`Bought ${t.symbol} at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(-t.cashDelta)} ${c.native} · ${t.latencyMs} ms`, 'ok');
-    else toast(`Sold ${value}% at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(t.cashDelta)} ${c.native} · P&L ${f.amount(t.pnl ?? 0)} ${c.native}`, (t.pnl ?? 0) >= 0 ? 'ok' : '');
+    else if (side === 'buy') toast(`Bought ${t.symbol} at MC ${f.usd(filledMcap(t), 2)} for ${f.amount(-t.cashDelta)} ${c.native} · ${t.latencyMs} ms`, 'ok');
+    else toast(`Sold ${value}% at MC ${f.usd(filledMcap(t), 2)} for ${f.amount(t.cashDelta)} ${c.native} · P&L ${f.amount(t.pnl ?? 0)} ${c.native}`, (t.pnl ?? 0) >= 0 ? 'ok' : '');
   } catch (e) {
     toast((e as Error).message, 'fail');
   } finally {
@@ -839,8 +843,8 @@ async function submit() {
     if (t.status === 'filled') {
       res.className = 'result small ok';
       res.textContent = buy
-        ? `Bought ${t.symbol} at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(-t.cashDelta)} ${c.native}. Impact ${(t.impactBps / 100).toFixed(1)}%, slippage ${(t.slippageBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`
-        : `Sold at MC ${f.usd(t.mcapUsd, 2)} for ${f.amount(t.cashDelta)} ${c.native} (P&L ${f.amount(t.pnl ?? 0)} ${c.native}). Impact ${(t.impactBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`;
+        ? `Bought ${t.symbol} at MC ${f.usd(filledMcap(t), 2)} for ${f.amount(-t.cashDelta)} ${c.native}. Impact ${(t.impactBps / 100).toFixed(1)}%, slippage ${(t.slippageBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`
+        : `Sold at MC ${f.usd(filledMcap(t), 2)} for ${f.amount(t.cashDelta)} ${c.native} (P&L ${f.amount(t.pnl ?? 0)} ${c.native}). Impact ${(t.impactBps / 100).toFixed(1)}%, ${t.latencyMs} ms.`;
       if (buy) $<HTMLInputElement>('amount').value = '';
     } else {
       res.className = 'result small fail';
