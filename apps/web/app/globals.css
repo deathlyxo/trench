@@ -818,7 +818,7 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-heat i { display: grid; place-items: center; font-style: normal; font-size: min(0.66rem, calc(var(--s) * 0.38)); color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; cursor: default; }
 .pf-heat i.l3, .pf-heat i.l4 { color: #06130c; font-weight: 700; }
 .pf-heat i.blank { background: none; }
-.pf-heat i, .pf-legend i { display: block; border-radius: 3px; background: rgba(255, 255, 255, 0.05); transition: transform 0.15s, box-shadow 0.15s; }
+.pf-heat i, .pf-legend i { border-radius: 3px; background: rgba(255, 255, 255, 0.05); transition: transform 0.15s, box-shadow 0.15s; }
 .pf-heat i.future { background: rgba(255, 255, 255, 0.015); color: rgba(255, 255, 255, 0.18); }
 .pf-heat i.on { transform: scale(1.12); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); position: relative; z-index: 1; }
 .pf .l1 { background: rgba(72, 255, 155, 0.2); }
@@ -828,7 +828,7 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-heat-line { margin-top: 8px; min-height: 1.3em; font-size: 0.78rem; color: var(--muted); flex: none; }
 .pf-heat-line b { color: var(--text); }
 .pf-legend { display: inline-flex; align-items: center; gap: 4px; }
-.pf-legend i { width: 10px; height: 10px; }
+.pf-legend i { display: block; width: 10px; height: 10px; }
 
 /* their coins in tabs: the body keeps the panel's size and scrolls */
 .pf-panel-body { flex: 1; min-height: 0; margin-top: 10px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
