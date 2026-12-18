@@ -17,6 +17,9 @@ const nextConfig = {
     // public values: the anon key is meant to ship to browsers. Never the service-role key.
     NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL ?? '',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? '',
+    // PostHog project key (phc_…) is public by design; empty = analytics off
+    NEXT_PUBLIC_POSTHOG_KEY: process.env.POSTHOG_KEY ?? '',
+    NEXT_PUBLIC_POSTHOG_HOST: process.env.POSTHOG_HOST ?? '',
   },
 };
 

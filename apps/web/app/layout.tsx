@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo, JetBrains_Mono } from 'next/font/google';
+import Analytics from '../components/Analytics';
 import './globals.css';
 
 // One family, two widths: Archivo Expanded for poster headlines, normal width for everything else.
@@ -20,7 +21,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('trench.side')==='mini')document.documentElement.dataset.side='mini'}catch(e){}" }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
