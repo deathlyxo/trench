@@ -233,9 +233,16 @@ function drawSafety(key: string, chain: Chain, fetched: Stat[]) {
   if ($('safety').dataset.key !== key || !state.market) return; // switched or closed the coin meanwhile
   // a launchpad's own tax (flap.sh, read from its portal) is invisible to GoPlus / RugCheck: the chain's figure wins
   const tax = (state.market.pool.taxBps ?? 0) / 100;
-  const stats = tax
-    ? fetched.map((s) => (s.label === 'Tax' ? { ...s, value: `${tax}%`, health: tax > 5 ? ('bad' as const) : ('good' as const), title: 'Taken by the launchpad on every buy and sell' } : s))
-    : fetched;
+  // RugCheck reports no pool both for a coin on its launch curve and for one whose new pool it hasn't indexed yet (seen:
+  // a 3-minute-old coin already on PumpSwap shown as "Curve"): say "Curve" only when we priced it from a curve
+  const onCurve = ['pumpfun', 'pumpfun-quote', 'meteora-dbc', 'launchlab', 'four-meme', 'flapsh', 'pons'].includes(state.market.context.dex);
+  const stats = fetched.map((s) =>
+    s.label === 'Tax' && tax
+      ? { ...s, value: `${tax}%`, health: tax > 5 ? ('bad' as const) : ('good' as const), title: 'Taken by the launchpad on every buy and sell' }
+      : s.label === 'LP burned' && s.value === 'Curve' && !onCurve
+        ? { ...s, value: '–', title: 'RugCheck has not seen this pool yet' }
+        : s,
+  );
   $('safety-grid').replaceChildren(
     ...(stats.length
       ? stats.map((s) => {
