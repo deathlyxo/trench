@@ -1,14 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { exitValueLamports } from '../../../../../supabase/functions/_shared/fill.ts';
-import { fetchMarket, type Market } from '../../../../../supabase/functions/_shared/market.ts';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
 import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import NotConnected from '../../../components/NotConnected';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import { TICKER, pct, qty, tone, type Chain } from '../../../lib/format';
+import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
 
@@ -32,7 +31,7 @@ export default function Portfolio() {
 function Account({ chain }: { chain: Chain }) {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [data, setData] = useState<State | null | undefined>(undefined);
-  const [markets, setMarkets] = useState<Record<string, Market | null>>({});
+  const [markets, setMarkets] = useState<Record<string, Reading | null>>({});
   const [error, setError] = useState('');
 
   async function load() {
@@ -68,12 +67,13 @@ function Account({ chain }: { chain: Chain }) {
 
   // live prices for open positions (display only; the server prices every fill itself)
   useEffect(() => {
-    // shortcut: the site's live market reader is Solana-only; BSC/RH positions show cost but no live value yet
-    if (chain !== 'solana') return;
     const open = data?.positions.filter((p) => BigInt(p.qty_atoms) > 0n) ?? [];
     const tick = () =>
       open.forEach((p) =>
-        fetchMarket(p.tokens.address).then((m) => setMarkets((all) => ({ ...all, [p.tokens.address]: m })), () => {}),
+        readHolding(chain, p.tokens.address).then(
+          (m) => setMarkets((all) => ({ ...all, [p.tokens.address]: m })),
+          () => setMarkets((all) => ({ ...all, [p.tokens.address]: all[p.tokens.address] ?? null })), // keep the last good one
+        ),
       );
     tick();
     const id = setInterval(() => !document.hidden && tick(), 15_000);
@@ -109,18 +109,19 @@ function Account({ chain }: { chain: Chain }) {
       </div>
     );
 
-  const live = chain === 'solana';
   const open = data.positions.filter((p) => BigInt(p.qty_atoms) > 0n);
+  const waiting = '…';
   const value = (p: Position) => {
     if (p.tokens.safety?.sell_blocked) return 0;
     const m = markets[p.tokens.address];
-    return m ? Number(exitValueLamports({ ...m.pool, decimals: p.tokens.decimals ?? 6 }, BigInt(p.qty_atoms))) : null;
+    return m === undefined ? null : exitUnits(m, BigInt(p.qty_atoms), p.tokens.decimals);
   };
   const openValue = open.reduce((s, p) => s + (value(p) ?? 0), 0);
-  const priced = live && open.every((p) => value(p) !== null);
+  // totals wait until every coin's lookup has answered; a coin no source prices counts as 0 (and shows –)
+  const priced = open.every((p) => p.tokens.safety?.sell_blocked || markets[p.tokens.address] !== undefined);
+  const shown = (p: Position) => (markets[p.tokens.address] === undefined ? waiting : '–');
   const equity = data.cash + openValue;
   const pnl = equity - data.capital;
-  const waiting = live ? '…' : '–';
 
   return (
     <>
@@ -160,9 +161,9 @@ function Account({ chain }: { chain: Chain }) {
                       </td>
                       <td className="r num">{qty(Number(p.qty_atoms) / 10 ** (p.tokens.decimals ?? 6))}</td>
                       <td className="r num"><Money v={cost} /></td>
-                      <td className="r num">{v === null ? waiting : <Money v={v} />}</td>
+                      <td className="r num">{v === null ? shown(p) : <Money v={v} />}</td>
                       <td className={`r num ${v === null ? '' : tone(v - cost) ?? ''}`}>
-                        {v === null ? waiting : <><Money v={v - cost} signed /> ({pct((100 * (v - cost)) / cost, 0)})</>}
+                        {v === null ? shown(p) : <><Money v={v - cost} signed /> ({pct((100 * (v - cost)) / cost, 0)})</>}
                       </td>
                     </tr>
                   );

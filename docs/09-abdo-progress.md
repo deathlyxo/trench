@@ -95,7 +95,8 @@ Every bug found live is a test in `price.test.ts`, `market.test.ts`, `pools.test
 
 ## The site (`apps/web`) — parts `abdo` changed
 
-SOL / BSC / RH tabs (`?c=`) on profile, leaderboard, portfolio; round-trip trade history (`RoundsTable`); click any
+SOL / BSC / RH tabs (`?c=`) on profile, leaderboard, portfolio, with live holding values on every chain (`lib/holdings.ts`:
+the same shared reader as the extension, tax included; was Solana-only through JJ's `_shared/market.ts`); round-trip trade history (`RoundsTable`); click any
 amount to switch coin/USD (`Money`); coin marks; coin pictures (`CoinPic`); `/connect`; live updates (`useLiveTrades`:
 Realtime for your own trades, 15 s polling otherwise).
 
@@ -128,7 +129,6 @@ Realtime for your own trades, 15 s polling otherwise).
   lines are converted to price by `chartScale` and land on the matching market caps in both modes.
 - Real Chrome not fully verified for: side-panel auto-open (the chart lines were checked in a browser on GMGN, Axiom and
   Padre by loading the built chart-lines.js into each page).
-- The site's live position values (holdings) are SOL-only; BSC/RH show "–".
 - When the site gets a real address: add it to the extension (`SITE_URL`, `link.ts` match in `manifest.json`) and to the
   Supabase auth redirect URLs.
 - JJ's server `_shared/market.ts` still has the negative-liquidity bug fixed in the extension long ago.

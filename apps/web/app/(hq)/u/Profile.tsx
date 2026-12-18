@@ -2,14 +2,13 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
-import { exitValueLamports } from '../../../../../supabase/functions/_shared/fill.ts';
-import { fetchMarket, type Market } from '../../../../../supabase/functions/_shared/market.ts';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
 import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
 import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
 import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
+import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
 import { DEMO, DEMO_STYLE } from './demo';
@@ -108,13 +107,11 @@ export default function Profile() {
 
 /** What selling each held coin would return now, from live pools (display only: the server prices every fill). */
 function useHoldingValues(holdings: Holding[], chain: Chain) {
-  const [markets, setMarkets] = useState<Record<string, Market | null>>({});
+  const [markets, setMarkets] = useState<Record<string, Reading | null>>({});
   useEffect(() => {
-    // shortcut: live values for SOL coins only (the site's market reader is Solana-only); BSC/RH holdings show –
-    if (chain !== 'solana') return setMarkets(Object.fromEntries(holdings.map((h) => [h.address, null])));
     const tick = () =>
       holdings.forEach((h) =>
-        fetchMarket(h.address).then(
+        readHolding(chain, h.address).then(
           (m) => setMarkets((all) => ({ ...all, [h.address]: m })),
           () => setMarkets((all) => ({ ...all, [h.address]: null })),
         ),
@@ -127,7 +124,7 @@ function useHoldingValues(holdings: Holding[], chain: Chain) {
     const out: Record<string, number | null | undefined> = {};
     for (const h of holdings) {
       const m = markets[h.address];
-      out[h.address] = m === undefined ? undefined : m === null ? null : Number(exitValueLamports({ ...m.pool, decimals: h.decimals ?? 6 }, BigInt(h.qty_atoms)));
+      out[h.address] = m === undefined ? undefined : exitUnits(m, BigInt(h.qty_atoms), h.decimals);
     }
     return out;
   }, [holdings, markets]);
