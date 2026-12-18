@@ -136,3 +136,27 @@ describe('trade count', () => {
     expect(Number(row!.trades)).toBe(2);
   });
 });
+
+describe('win rate', () => {
+  it('counts closed trades, with ±5% as breakeven (as the extension does)', async () => {
+    const user = await newUser(db);
+    await as(db, { user }, `insert into profiles (user_id, handle, is_public) values ($1, 'bander', true)`, [user]);
+    const [acct] = await as<{ id: string }>(db, { user }, `select id from open_practice_account()`);
+    const fill = async (side: string, qty: bigint, cash: bigint, mint: string) => {
+      const [t] = await as<{ id: string }>(db, 'service', `select id from claim_order($1, $2, $3, $4, 'solana', $5, $6)`, [
+        user, acct!.id, `order-key-${++seq}`, side, mint, (side === 'buy' ? -cash : -qty).toString(),
+      ]);
+      await as(db, 'service', `select settle_order($1, 'filled', $2, $3, 0, 0, '{"context":{"mcap_usd":50000}}')`, [t!.id, qty.toString(), cash.toString()]);
+    };
+    const A = 'BvBBQ1xH2jA3PkVTbGc3HBSo8dDdDUPrZmNzNkXdpump'; // +3%: breakeven
+    const B = 'CwCCR2yJ3kB4QlWUcHd4ICTp9eEeEVQsAnOaOlYepump'; // +30%: win
+    const C = 'DxDDS3zK4lC5RmXVdIe5JDUq0fFfFWRtBoPbPmZfpump'; // -20%: loss
+    // 5 orders per 10 s per account: each finished round is moved a minute back before the next
+    const earlier = () => as(db, 'service', `update trades set created_at = created_at - interval '1 minute', settled_at = settled_at - interval '1 minute' where account_id = $1`, [acct!.id]);
+    await fill('buy', 1000n, -SOL, A); await fill('sell', -1000n, (SOL * 103n) / 100n, A); await earlier();
+    await fill('buy', 1000n, -SOL, B); await fill('sell', -1000n, (SOL * 13n) / 10n, B); await earlier();
+    await fill('buy', 1000n, -SOL, C); await fill('sell', -1000n, (SOL * 8n) / 10n, C);
+    const [row] = await as<Record<string, unknown>>(db, 'anon', `select * from leaderboard(10) where handle = 'bander'`);
+    expect([row!.trades, row!.wins, row!.closed].map(Number)).toEqual([3, 1, 2]); // 1 win of 2 decided, 1 breakeven
+  });
+});

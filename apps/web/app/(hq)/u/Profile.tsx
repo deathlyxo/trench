@@ -198,7 +198,7 @@ function ProfileView({ p, style }: { p: ProfileData; style: Style | null }) {
       <dl className="pf-strip">
         <Cell label="Win rate" hint="Share of sold coins that made money"
           value={s?.closed ? `${Math.round((100 * s.wins) / s.closed)}%` : '–'}
-          sub={s?.closed ? `${s.wins} of ${s.closed} sells won` : 'No sells yet'}
+          sub={s?.closed ? `${s.wins} of ${s.closed} trades won (±5% is breakeven)` : 'No closed trades yet'}
           meter={s?.closed ? s.wins / s.closed : undefined} />
         <Cell label="Trades" value={String(style?.trades ?? s?.trades ?? 0)}
           sub={style ? `${style.buys} buys, ${style.sells} sells` : 'All time'} />

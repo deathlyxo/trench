@@ -84,6 +84,13 @@ Raydium LaunchLab from the coin's own recent transactions (`discoverSolanaPools`
 from PancakeSwap's factory, and RH Uniswap v4 pools (Pons v2 graduates, Pons v3, lift.fun, Long.xyz) from the
 PoolManager's `Initialize` events over ~6 days, oldest first, deepest wins (anyone can add empty pools: seen 6-9 per
 coin, and lift.fun's API can name an empty one).
+**Orders (18 Dec 2026 trader check):** a limit buy and a stop loss must sit below the market cap now and a take profit
+above it (`triggerProblem`, enforced in the form and in `addOrder`); switching mode starts from that mode's default
+target (a take profit's 2x left in place made a stop loss sell the whole position at once). Toasts show the executed
+market cap, like positions and Activity. Token info shows "–" for anything GoPlus doesn't know yet (it showed
+"Holders 0, Top 10 0.0%" as if checked), and no "LP burned" for Uniswap v3 / v4 NFT positions. GoPlus's RH records can
+be stale (seen: a 5-month-old coin with 6 holders listed).
+**Win rate on the site** is per closed trade with ±5% as breakeven, like the extension (migration `win_rate_per_trade`).
 **Trades on the site** are round trips per coin (docs/00 #12): `round_counts` (migration `trades_as_rounds`) feeds the
 leaderboard, the profile's Trades cell and top coins; buys and sells are still shown under it.
 **Load (18 Dec 2026 recheck):** the panel re-reads open positions in the background; those reads share 4 slots
@@ -147,6 +154,10 @@ Realtime for your own trades, 15 s polling otherwise).
 
 - **Rotate the Helius key** (it was pasted into a chat), then `npx.cmd --yes supabase@3.6.0 secrets set HELIUS_API_KEY=...`.
 - Moving the database to another region means a new project and migrating (owner asked; region not chosen yet).
+- Gaps from the 18 Dec trader check: coins no listing knows yet show "Age –" (no free source for a launch time);
+  when a coin's own metadata points at a picture that won't load, the panel shows its initials instead of trying
+  another source; the site's Coins page shows DexScreener's figures as listed (it lagged a graduated Meteora coin at
+  $2.1K vs $22.6K): it is JJ's page and pricing ~30 coins every 30 s from the chain would exceed the free RPC.
 - Not available from free sources: Phishing, Pro traders; BSC/RH bundlers/snipers (Solana only for now).
 - Not decoded yet (priced from DexScreener/GeckoTerminal only): Meteora DLMM, Orca Whirlpools, Raydium CLMM/AMM v4,
   Rialto's own launch curve on RH. GMGN prices coins quoted in another pump.fun coin as if the quote were dollars (seen:
