@@ -4,7 +4,7 @@ import type { Chain } from '@trench/shared';
 import { latencyMs, type Speed } from '../../../supabase/functions/_shared/fill.ts';
 import { CHAINS } from './chains.ts';
 import {
-  applyTrade, emptyState, migrate, orderHit, posKey, precheck, simulateFill, triggerMcap,
+  applyTrade, emptyState, migrate, orderHit, posKey, precheck, repairMcap, simulateFill, triggerMcap,
   type Order, type OrderKind, type Side, type Trade, type Via, type WalletState,
 } from './ledger.ts';
 import * as api from './api.ts';
@@ -190,6 +190,17 @@ export async function checkOrders(): Promise<void> {
   });
 }
 
+/** The coin's supply as the market reads it (market cap ÷ price), or 0 when it has no price. */
+const supplyOf = (m: Market) => (!m.drained && m.priceUsd > 0 && (m.context.mcap_usd ?? 0) > 0 ? m.context.mcap_usd! / m.priceUsd : 0);
+
+/** Re-derives the market caps of this coin's fills that were priced with the wrong supply (see repairMcap). */
+export async function repairCoin(m: Market): Promise<void> {
+  const supply = supplyOf(m);
+  const mine = (t: Trade) => t.chain === m.chain && t.address === m.address;
+  if (!supply || !(await load()).trades.some((t) => mine(t) && repairMcap(t, supply) !== t)) return;
+  await mutate((s) => void (s.trades = s.trades.map((t) => (mine(t) ? repairMcap(t, supply) : t))));
+}
+
 /** Refreshes open positions' prices and pools, for portfolio value and exit value. */
 export async function markPositions(): Promise<void> {
   const open = Object.values((await load()).positions).filter((p) => p.qty > 0);
@@ -204,6 +215,7 @@ export async function markPositions(): Promise<void> {
       if (!p.image && m.image) p.image = m.image;
     }
   });
+  for (const m of markets.values()) await repairCoin(m); // fills priced with the wrong supply
 }
 
 export const deposit = (chain: Chain, amount: number) =>

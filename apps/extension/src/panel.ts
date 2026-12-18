@@ -238,6 +238,7 @@ function setMarket(m: Market, isNew = false) {
     $<HTMLInputElement>('trigger-mcap').value = '';
     renderTradeControls();
     void renderSafety(m);
+    void wallet.repairCoin(m).catch(console.error); // this coin's fills priced with the wrong supply
   }
   render();
 }

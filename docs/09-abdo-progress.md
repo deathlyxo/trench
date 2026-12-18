@@ -44,9 +44,11 @@ Chain, ETH) on **Axiom, GMGN, Padre** (pump.fun's terminal, `trade.padre.gg`); D
 Freshest first: Solana pump.fun curve (also curves quoted in other tokens, e.g. NVDAx) and PumpSwap pools read from the
 chain; BSC/RH busiest v2/v3 pool against BNB/ETH read from the chain; then DexScreener with its price checked against
 its reserves (it is sometimes off by a decimals factor) and pools without liquidity skipped; then GeckoTerminal's
-busiest pool (market cap = price × circulating supply). Circulating supply is market cap ÷ price of a DexScreener
-listing, but only one listed at $100 or more: DexScreener rounds market cap to the cent, so a dead listing at $0.03
-gave OLLIE a 1.18B supply and every market cap 18% high (fixed 18 Dec 2026).
+busiest pool. **Market cap = price × the chain's supply**, as GMGN, Axiom and Padre count it: the mint's supply on Solana,
+totalSupply on BSC/RH with burned tokens included (`chainSupply`, cached 10 min). DexScreener's own market cap uses its
+"circulating" guess (seen: 208M of a 1B BSC coin, every market cap 4.8x low, chart lines drawn off-screen), so it is only
+a fallback, and only from a listing at $100 or more (it rounds to the cent: a dead $0.03 listing made OLLIE 18% high).
+Fills recorded with the wrong supply are repaired in the extension (`repairMcap`: what the fill paid × supply).
 Every pool read from the chain is remembered per coin with its supply (`knownPools`), and read again when neither
 DexScreener nor GeckoTerminal names one (GeckoTerminal refuses past ~30 calls a minute). The extension keeps the list in
 `chrome.storage.local` (`trench.pools`), so a cold background worker still prices coins it has seen.

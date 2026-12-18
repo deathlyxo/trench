@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -236,5 +236,26 @@ describe('repairTrade', () => {
   it('leaves normal fills alone (fees and impact stay well under 10x)', () => {
     const ok = t(5e-6, 5_000);
     expect(repairTrade(ok)).toBe(ok);
+  });
+});
+
+describe('repairMcap', () => {
+  // live case (BSC): 0.1 BNB at $438 bought 383K tokens ($0.0001144 each) of a 1B coin, recorded at a 208M-supply $23.8K
+  const buy = (priceUsd: number, mcapUsd: number) =>
+    trade({ amount: 0.1, platformFee: 0.001, qtyDelta: 0.099 * 438 / 0.0001144, cashDelta: -0.10005, nativeUsd: 438, priceUsd, mcapUsd });
+
+  it('re-derives a market cap recorded with the wrong supply from what the fill paid', () => {
+    const fixed = repairMcap(buy(0.0001144, 23_800), 1e9);
+    expect(fixed.mcapUsd).toBeCloseTo(114_400, -1);
+    expect(fixed.priceUsd).toBeCloseTo(0.0001144, 9);
+  });
+
+  it('leaves fills alone whose market cap already fits (a right market cap with a wrong price included)', () => {
+    const right = buy(0.0001144, 114_400);
+    expect(repairMcap(right, 1e9)).toBe(right);
+    const fromChart = buy(0.00055, 114_400); // chart tick: right market cap, price off by the old supply
+    expect(repairMcap(fromChart, 1e9)).toBe(fromChart);
+    const rug = trade({ side: 'sell', qtyDelta: -1000, cashDelta: -0.0009, mcapUsd: 0 });
+    expect(repairMcap(rug, 1e9)).toBe(rug);
   });
 });

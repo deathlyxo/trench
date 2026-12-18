@@ -171,6 +171,20 @@ export function repairTrade(t: Trade): Trade {
   return r > 10 || r < 0.1 ? { ...t, priceUsd: paid, mcapUsd: t.mcapUsd! * r } : t;
 }
 
+/**
+ * A fill priced with the wrong supply (before 18 Dec 2026 the reader took DexScreener's "circulating" guess: 208M of a 1B
+ * BSC coin, market caps 4.8x low): its market cap is re-derived from what it paid per token, before fees, times the
+ * coin's supply now. Price impact is capped by the 10% pool rule, so a 1.5x gap is never a correct fill.
+ */
+export function repairMcap(t: Trade, supply: number): Trade {
+  if (t.status !== 'filled' || !(t.mcapUsd! > 0) || !t.qtyDelta || !(t.nativeUsd > 0) || !(supply > 0)) return t;
+  const gross = t.side === 'buy' ? t.amount - t.platformFee : t.cashDelta + t.platformFee + t.networkFee;
+  if (!(gross > 0)) return t;
+  const paid = (gross / Math.abs(t.qtyDelta)) * t.nativeUsd;
+  const r = (paid * supply) / t.mcapUsd!;
+  return r > 1.5 || r < 1 / 1.5 ? { ...t, priceUsd: paid, mcapUsd: paid * supply } : t;
+}
+
 export function migrate(saved: unknown, now = Date.now()): WalletState {
   const d = emptyState(now);
   const s = saved as Partial<WalletState> | null;

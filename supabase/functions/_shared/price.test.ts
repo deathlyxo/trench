@@ -29,13 +29,13 @@ const pair = (over: Record<string, unknown>) => ({
 
 /** DexScreener lists nothing; GeckoTerminal names `pool` (or refuses); the chain answers for a v2 pool holding
  * `tokens` of the coin against `eth` ETH, with 1B supply and 18 decimals. */
-function serveChainPool(coin: string, pool: string, tokens: bigint, eth: bigint, gecko: () => boolean = () => true) {
+function serveChainPool(coin: string, pool: string, tokens: bigint, eth: bigint, gecko: () => boolean = () => true, ds: unknown[] = []) {
   const word = (v: bigint) => '0x' + v.toString(16).padStart(64, '0');
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const u = String(url);
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
     if (u.includes(`/tokens/v1/robinhood/${WETH_RH}`)) return json([{ baseToken: { address: WETH_RH }, quoteToken: { symbol: 'USDC' }, priceUsd: String(ETH_USD), liquidity: { usd: 1e6 } }]);
-    if (u.includes('dexscreener')) return json([]); // DexScreener doesn't list it (like OLLIE's PumpSwap pool)
+    if (u.includes('dexscreener')) return json(ds); // by default it doesn't list it (like OLLIE's PumpSwap pool)
     if (u.includes('geckoterminal')) {
       return gecko()
         ? json({ data: [{ relationships: { base_token: { data: { id: `robinhood_${coin}` } }, dex: { data: { id: 'uniswap' } } }, attributes: { address: pool, base_token_price_usd: '0.002', reserve_in_usd: '400000', fdv_usd: '2000000', volume_usd: { h24: '1' } } }] })
@@ -124,5 +124,17 @@ describe('readPrice', () => {
     expect(r.mcapUsd).toBe(0);
     expect(r.priceUsd).toBe(0);
     expect(r.reserves).toEqual({ solReserve: 0.00001, tokenReserve: 10 });
+  });
+
+  it('prices market cap on the chain\'s supply, not DexScreener\'s circulating guess', async () => {
+    // live case (BSC): DexScreener counted 208M of a 1B coin (792M sat at 0x…dead), so every market cap was 4.8x low;
+    // GMGN prices all 1B
+    const coin = '0x5190000000000000000000000000000000000006';
+    const pool = '0x5190000000000000000000000000000000000007';
+    const listed = pair({ baseToken: { address: coin }, pairAddress: pool, fdv: 416_000, marketCap: 416_000 }); // 208M x $0.002
+    serveChainPool(coin, pool, 10n ** 26n, 10n ** 20n, () => true, [listed]);
+    const r = (await readPrice('robinhood', coin))!;
+    expect(r.source).toBe('evm-pool');
+    expect(r.mcapUsd).toBeCloseTo(2_000_000, -2); // $0.002 x 1B
   });
 });
