@@ -192,6 +192,10 @@ select, .field.row input {
 a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .badge-off { font-size: var(--t-fs-xs); color: var(--t-down); }
 .btn.danger { color: var(--t-down); border-color: var(--t-down-soft); background: var(--t-down-soft); }
+/* an in-panel Yes / No (instead of the browser's own confirm pop-up) */
+.confirm { padding: var(--t-space-3); border: 1px solid var(--t-down-soft); border-radius: var(--t-radius-sm); background: var(--t-surface-2); }
+.confirm p { margin: 0 0 var(--t-space-3); }
+.confirm-btns { display: flex; gap: var(--t-space-2); }
 
 .toast {
   position: fixed; left: var(--t-space-3); right: var(--t-space-3); bottom: var(--t-space-3); z-index: 20;

@@ -179,6 +179,13 @@
 
       <div class="card-title">Danger zone</div>
       <button id="reset" class="btn danger">Reset paper wallet</button>
+      <div id="reset-confirm" class="confirm" role="alertdialog" aria-labelledby="reset-confirm-text" hidden>
+        <p id="reset-confirm-text" class="small"></p>
+        <div class="confirm-btns">
+          <button id="reset-yes" class="btn danger">Yes, reset</button>
+          <button id="reset-no" class="btn">No</button>
+        </div>
+      </div>
       <p class="muted small">Clears balances, positions, history and orders on every chain, and your profile on the HQ site when connected. Settings stay.</p>
     </div>
   </div>

@@ -956,10 +956,30 @@ function wire() {
     const v = list((e.target as HTMLInputElement).value, 100);
     if (v.length) void wallet.updateSettings({ sellPresets: v });
   };
+  // Reset asks Yes / No right in the panel (not the browser's pop-up); No is focused, so a stray Enter keeps the wallet
+  let linked = false;
+  const closeReset = () => {
+    $('reset-confirm').hidden = true;
+    $('reset').hidden = false;
+  };
   $('reset').onclick = async () => {
-    const linked = api.configured && Boolean(await api.session());
-    const what = linked ? 'Positions, history and orders are deleted, and your profile on the site starts over too.' : 'Positions, history and orders are deleted.';
-    if (!confirm(`Reset the paper wallet on every chain? ${what}`)) return;
+    linked = api.configured && Boolean(await api.session());
+    $('reset-confirm-text').textContent = `Reset the paper wallet on every chain? ${
+      linked ? 'Positions, history and orders are deleted, and your profile on the site starts over too.' : 'Positions, history and orders are deleted.'
+    }`;
+    $('reset').hidden = true;
+    $('reset-confirm').hidden = false;
+    $('reset-no').focus();
+  };
+  $('reset-no').onclick = closeReset;
+  $('reset-confirm').onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      closeReset();
+      $('reset').focus();
+    }
+  };
+  $('reset-yes').onclick = async () => {
+    closeReset();
     if (linked) {
       // site first: if that fails, keep the local wallet as it is so the two stay in step
       try {
