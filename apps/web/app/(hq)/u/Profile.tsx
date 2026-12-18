@@ -15,6 +15,7 @@ import { useLiveTrades } from '../../../lib/useLiveTrades';
 import { readStreak } from '../../../lib/streak';
 import { isCertified } from '../../../lib/camp';
 import { certifiedAt } from '../../../lib/progress';
+import { flexCardBlob } from '../../../lib/flexCard';
 import { DEMO, DEMO_STYLE } from './demo';
 
 type Trade = {
@@ -160,6 +161,26 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
     setTimeout(() => setCopied(false), 1600);
   };
 
+  const [flexing, setFlexing] = useState(false);
+  const flex = async () => {
+    setFlexing(true);
+    try {
+      const top = p.best[0];
+      const blob = await flexCardBlob({
+        handle: p.handle, total: coin.signed(realised + unrealised), positive: realised + unrealised >= 0,
+        returnPct: s?.return_pct ?? null, winRate: s?.closed ? (100 * s.wins) / s.closed : null, closed: s?.closed ?? 0,
+        best: top && top.return_pct != null ? { symbol: top.symbol ?? 'coin', pct: top.return_pct } : null, certified: cert,
+      });
+      const file = new File([blob], `trench-${p.handle}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
+      else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+    } finally { setFlexing(false); }
+  };
+
   return (
     <div className="pf">
       <section className="pf-id">
@@ -184,6 +205,7 @@ function ProfileView({ p, style, chains }: { p: ProfileData; style: Style | null
             </div>
             <span className="pf-actions">
               {p.is_me && <Link className="btn btn-glass btn-sm" href="/account/">Edit</Link>}
+              <button className="btn btn-glass btn-sm" onClick={flex} disabled={flexing || !settled} title="Save a picture of these paper results to post">{flexing ? 'Making…' : 'Flex card'}</button>
               <button className="btn btn-glass btn-sm" onClick={share}><span key={String(copied)} className="swap-in">{copied ? 'Copied' : 'Share'}</span></button>
             </span>
           </div>
@@ -702,7 +724,7 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
   const AX = 58, TOP = 10, BOT = 22; // room for the value axis (right) and day labels (bottom)
   const W = Math.max(0, size.w - AX), H = Math.max(0, size.h - TOP - BOT);
   const vs = pts.map((q) => q.v);
-  const sc = niceScale(Math.min(0, ...vs), Math.max(0, ...vs), 5);
+  const sc = niceScale(Math.min(0, ...vs), Math.max(0, ...vs) || 1e9, 5); // nothing banked yet: a 0 to 1 SOL axis, not fractions of a lamport
   const x = (i: number) => (pts.length > 1 ? (i / (pts.length - 1)) * W : W / 2);
   const y = (v: number) => TOP + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * H;
   const xy = pts.map((q, i) => ({ x: x(i), y: y(q.v) }));
