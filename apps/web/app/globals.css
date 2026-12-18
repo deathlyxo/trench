@@ -675,13 +675,19 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-empty { margin: auto 0; padding: 20px 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
 
 .pf-chart-wrap { position: relative; flex: 1; min-height: 200px; margin-top: 10px; }
-.pf-chart { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.pf-gridline { stroke: rgba(255, 255, 255, 0.04); vector-effect: non-scaling-stroke; }
-.pf-zero { stroke: var(--line-2); stroke-dasharray: 3 5; vector-effect: non-scaling-stroke; }
-.pf-line { stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(72, 255, 155, 0.35)); }
-.pf-axis { position: absolute; right: 0; transform: translateY(-120%); font-size: 0.72rem; color: var(--muted); background: rgba(5, 7, 6, 0.6); padding: 1px 6px; border-radius: 6px; }
+.pf-chart { position: absolute; inset: 0; overflow: visible; }
+.pf-gridline { stroke: rgba(255, 255, 255, 0.05); }
+.pf-guide { stroke: rgba(255, 255, 255, 0.18); stroke-dasharray: 3 4; }
+.pf-dot { fill: #0b0e0d; stroke-width: 2; }
+.pf-dot-on { stroke: #0b0e0d; stroke-width: 2; filter: drop-shadow(0 0 8px currentColor); }
+.pf-xlab { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 0.72rem; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.pf-tip { position: absolute; transform: translateX(-50%); display: grid; gap: 2px; min-width: 170px; padding: 10px 14px; border-radius: 12px; background: rgba(14, 18, 16, 0.92); border: 1px solid var(--line-2); backdrop-filter: blur(8px); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); pointer-events: none; font-size: 0.78rem; z-index: 2; }
+.pf-tip b { font-size: 1.35rem; font-weight: 700; }
+.pf-tip-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.pf-zero { stroke: var(--line-2); stroke-dasharray: 3 5; }
+.pf-line { stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(72, 255, 155, 0.35)); }
+.pf-axis { position: absolute; right: 0; transform: translateY(-50%); pointer-events: none; font-size: 0.72rem; color: var(--muted); background: rgba(5, 7, 6, 0.6); padding: 1px 6px; border-radius: 6px; }
 .pf-chart-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 0.9rem; }
-.pf-dates { display: flex; justify-content: space-between; font-size: 0.75rem; margin-top: 8px; }
 
 /* ranked coin lists (top trades, most traded): a column, so rows keep their height and the list scrolls */
 .pf-trades { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -717,12 +723,12 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-month button { width: 26px; height: 26px; border-radius: 8px; border: 0; background: none; color: var(--text); font-size: 1.1rem; line-height: 1; cursor: pointer; }
 .pf-month button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
 .pf-month button:disabled { color: var(--muted); opacity: 0.35; cursor: default; }
-.pf-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(44px, 1fr); gap: 5px; margin-top: 12px; flex: 1; min-height: 0; }
+.pf-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; gap: 6px; margin-top: 12px; align-content: start; }
 .pf-cal-wd { display: grid; place-items: center; height: 16px; color: var(--muted); font-size: 0.72rem; }
 .pf-cal > .pf-cal-wd { grid-row: 1; }
 .pf-day {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0;
-  border-radius: 9px; background: rgba(255, 255, 255, 0.035); border: 1px solid transparent; transition: border-color 0.15s;
+  aspect-ratio: 1; border-radius: 10px; background: rgba(255, 255, 255, 0.035); border: 1px solid transparent; transition: border-color 0.15s;
 }
 .pf-day:hover { border-color: var(--line-2); }
 .pf-day-n { font-size: 0.8rem; color: #aab3ae; font-variant-numeric: tabular-nums; }
@@ -735,7 +741,7 @@ body:has(.scene.entering) .lnav { opacity: 0; }
 .pf-day.today { border-color: rgba(255, 255, 255, 0.55); }
 .pf-day.future { background: rgba(255, 255, 255, 0.015); }
 .pf-day.future .pf-day-n { color: rgba(255, 255, 255, 0.2); }
-.pf-cal-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
+.pf-cal-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
 .pf-cal-foot b { font-weight: 700; }
 .pf-cal-foot b.up { color: var(--up); } .pf-cal-foot b.down { color: var(--down); }
 
@@ -758,7 +764,10 @@ body:has(.scene.entering) .lnav { opacity: 0; }
   .pf-chart-wrap { min-height: 0; }
   .pf-trades, .pf-book .table-wrap { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
   .pf-book thead th { position: sticky; top: 0; background: #0d100f; z-index: 1; }
-  .pf-cal { grid-auto-rows: minmax(0, 1fr); }
+}
+/* narrower desktops: a wider first column so the calendar days stay a usable size */
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .pf { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
 }
 /* laptop-height screens: a little tighter everywhere */
 @media (min-width: 1101px) and (max-height: 980px) {

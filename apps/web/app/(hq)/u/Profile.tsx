@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ChainTabs, { useChain } from '../../../components/ChainTabs';
 import CoinPic from '../../../components/CoinPic';
 import { Money, MoneyProvider } from '../../../components/Money';
@@ -9,6 +9,7 @@ import RoundsTable, { type Round } from '../../../components/RoundsTable';
 import NotConnected from '../../../components/NotConnected';
 import { TICKER, age, date, pct, qty, signedSol, sol, tone, usd, type Chain } from '../../../lib/format';
 import { exitUnits, readHolding, type Reading } from '../../../lib/holdings';
+import { niceScale, smoothPath } from '../../../lib/chart';
 import { supabase } from '../../../lib/supabase';
 import { useLiveTrades } from '../../../lib/useLiveTrades';
 import { DEMO, DEMO_STYLE } from './demo';
@@ -269,34 +270,60 @@ function BannerArt({ seed }: { seed: string }) {
 
 const RANGES = [{ k: '7D', days: 7 }, { k: '30D', days: 30 }, { k: 'All', days: 0 }] as const;
 
+const DAY = 86_400_000;
+const dayKey = (t: number) => new Date(t).toISOString().slice(0, 10);
+
 function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joined: string }) {
   const coin = useCoin();
   const id = useId();
   const [range, setRange] = useState<(typeof RANGES)[number]['k']>('All');
+  const [hover, setHover] = useState<number | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setSize({ w: e!.contentRect.width, h: e!.contentRect.height }));
+    ro.observe(wrap.current!);
+    return () => ro.disconnect();
+  }, []);
+
+  // banked total at the end of each day in the range (the series only has days something was sold)
   const pts = useMemo(() => {
-    const all = [{ t: new Date(joined).getTime(), v: 0 }, ...series.map((s) => ({ t: new Date(s.d).getTime() + 86_399_000, v: Number(s.pnl) }))];
-    all.push({ t: Date.now(), v: all[all.length - 1]!.v }); // carry the latest total to today
-    const days = RANGES.find((r) => r.k === range)!.days;
-    if (!days) return all;
-    const from = Date.now() - days * 86_400_000;
-    const before = [...all].reverse().find((q) => q.t <= from);
-    return [{ t: from, v: before?.v ?? 0 }, ...all.filter((q) => q.t > from)];
+    const end = Math.floor(Date.now() / DAY) * DAY;
+    const want = RANGES.find((r) => r.k === range)!.days;
+    const first = Math.floor(new Date(joined).getTime() / DAY) * DAY;
+    const start = want ? end - (want - 1) * DAY : Math.min(first, end - DAY);
+    const steps = series.map((q) => ({ d: q.d.slice(0, 10), v: Number(q.pnl) }));
+    const out: { t: number; v: number }[] = [];
+    let j = 0, v = 0;
+    for (let t = start; t <= end; t += DAY) {
+      const k = dayKey(t);
+      while (j < steps.length && steps[j]!.d <= k) v = steps[j++]!.v;
+      out.push({ t, v });
+    }
+    return out;
   }, [series, joined, range]);
 
-  const W = 720, H = 240, pad = 12;
-  const t0 = pts[0]!.t, t1 = pts[pts.length - 1]!.t;
+  const AX = 58, TOP = 10, BOT = 22; // room for the value axis (right) and day labels (bottom)
+  const W = Math.max(0, size.w - AX), H = Math.max(0, size.h - TOP - BOT);
   const vs = pts.map((q) => q.v);
-  const lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
-  const span = hi - lo || 1;
-  const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
-  const y = (v: number) => pad + (1 - (v - lo) / span) * (H - pad * 2);
-  // a step line: banked profit only changes when something is sold
-  let d = `M${x(pts[0]!.t).toFixed(1)},${y(pts[0]!.v).toFixed(1)}`;
-  for (const q of pts.slice(1)) d += `H${x(q.t).toFixed(1)}V${y(q.v).toFixed(1)}`;
+  const sc = niceScale(Math.min(0, ...vs), Math.max(0, ...vs), 5);
+  const x = (i: number) => (pts.length > 1 ? (i / (pts.length - 1)) * W : W / 2);
+  const y = (v: number) => TOP + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * H;
+  const xy = pts.map((q, i) => ({ x: x(i), y: y(q.v) }));
+  const line = smoothPath(xy);
+  const ticks: number[] = [];
+  for (let v = sc.lo; v <= sc.hi + sc.step / 2; v += sc.step) ticks.push(v);
   const last = pts[pts.length - 1]!.v;
   const change = last - pts[0]!.v;
   const color = last >= 0 ? 'var(--up)' : 'var(--down)';
-  const fmt = (t: number) => new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  const short = range === '7D';
+  const labelAt = new Set(short ? pts.map((_, i) => i) : [0, 1, 2, 3, 4].map((k) => Math.round((k / 4) * (pts.length - 1))));
+  const fmt = (t: number) => new Date(t).toLocaleDateString('en', short ? { weekday: 'short', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const h = hover == null ? null : pts[hover]!;
+  const pick = (e: React.PointerEvent) => {
+    const px = e.clientX - wrap.current!.getBoundingClientRect().left;
+    setHover(Math.max(0, Math.min(pts.length - 1, Math.round((px / (W || 1)) * (pts.length - 1)))));
+  };
 
   return (
     <>
@@ -305,33 +332,47 @@ function PnlChart({ series, joined }: { series: ProfileData['pnl_series']; joine
           <h2>Banked profit</h2>
           <p className="pf-sub-line">
             <span className={`num ${tone(change) ?? ''}`}><Money v={change} signed /></span>{' '}
-            {range === 'All' ? 'since joining' : `in the last ${range === '7D' ? '7 days' : '30 days'}`}
+            {range === 'All' ? 'since joining' : `in the last ${short ? '7 days' : '30 days'}`}
           </p>
         </div>
         <div className="pf-seg" role="tablist" aria-label="Time range">
           {RANGES.map((r) => (
-            <button key={r.k} role="tab" aria-selected={range === r.k} onClick={() => setRange(r.k)}>{r.k}</button>
+            <button key={r.k} role="tab" aria-selected={range === r.k} onClick={() => { setRange(r.k); setHover(null); }}>{r.k}</button>
           ))}
         </div>
       </div>
-      <div className="pf-chart-wrap">
-        <svg className="pf-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Banked profit: ${coin.signed(last)}`}>
-          <defs>
-            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={color} stopOpacity="0.3" />
-              <stop offset="1" stopColor={color} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {[0.25, 0.5, 0.75].map((g) => <line key={g} className="pf-gridline" x1="0" x2={W} y1={pad + g * (H - pad * 2)} y2={pad + g * (H - pad * 2)} />)}
-          <line className="pf-zero" x1="0" x2={W} y1={y(0)} y2={y(0)} />
-          <path d={`${d}V${y(lo)}H0Z`} fill={`url(#${id})`} />
-          <path className="pf-line" d={d} fill="none" stroke={color} />
-        </svg>
-        {hi > 0 && <span className="pf-axis num" style={{ top: `${(y(hi) / H) * 100}%` }}><Money v={hi} signed /></span>}
-        {lo < 0 && <span className="pf-axis num" style={{ top: `${(y(lo) / H) * 100}%` }}><Money v={lo} signed /></span>}
+      <div className="pf-chart-wrap" ref={wrap} onPointerMove={pick} onPointerLeave={() => setHover(null)}>
+        {size.w > 0 && (
+          <svg className="pf-chart" width={size.w} height={size.h} role="img" aria-label={`Banked profit: ${coin.signed(last)}`}>
+            <defs>
+              <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={color} stopOpacity="0.28" />
+                <stop offset="1" stopColor={color} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {ticks.map((v) => <line key={v} className={v === 0 ? 'pf-zero' : 'pf-gridline'} x1="0" x2={W} y1={y(v)} y2={y(v)} />)}
+            {h && <line className="pf-guide" x1={x(hover!)} x2={x(hover!)} y1={TOP} y2={TOP + H} />}
+            <path d={`${line}L${W},${TOP + H}L0,${TOP + H}Z`} fill={`url(#${id})`} />
+            <path className="pf-line" d={line} fill="none" stroke={color} />
+            {pts.length <= 31 && xy.map((p, i) => <circle key={i} className="pf-dot" cx={p.x} cy={p.y} r={3.5} stroke={color} />)}
+            {h && <circle className="pf-dot-on" cx={x(hover!)} cy={y(h.v)} r={6} fill={color} />}
+          </svg>
+        )}
+        {ticks.map((v) => (
+          <span key={v} className="pf-axis num" style={{ top: y(v) }}><Money v={v} compact /></span>
+        ))}
+        {pts.map((q, i) => labelAt.has(i) && (
+          <span key={q.t} className="pf-xlab" style={{ left: x(i) }}>{fmt(q.t)}</span>
+        ))}
+        {h && (
+          <div className="pf-tip" style={{ left: Math.min(Math.max(x(hover!), 90), W - 90), top: Math.max(TOP, y(h.v) - 92) }}>
+            <span className="muted">{new Date(h.t).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+            <b className={`num ${tone(h.v) ?? ''}`}><Money v={h.v} signed /></b>
+            <span className="pf-tip-row"><span className="muted">That day</span><span className={`num ${tone(h.v - (pts[hover! - 1]?.v ?? h.v)) ?? ''}`}><Money v={h.v - (pts[hover! - 1]?.v ?? h.v)} signed /></span></span>
+          </div>
+        )}
         {series.length === 0 && <p className="pf-chart-empty">The line starts moving with the first coin sold.</p>}
       </div>
-      <div className="pf-dates muted"><span>{fmt(t0)}</span><span>Today</span></div>
     </>
   );
 }
