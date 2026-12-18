@@ -562,7 +562,7 @@ function CalGrid({ m, big = false }: { m: ReturnType<typeof monthView>; big?: bo
             style={d.v ? ({ '--a': Math.abs(d.v) / m.max } as React.CSSProperties) : undefined}
           >
             <span className="pf-day-n">{d.n}</span>
-            {d.v ? <span className="pf-day-v num"><Money v={d.v} signed compact /></span> : null}
+            {d.v ? <span className="pf-day-v num"><Money v={d.v} signed compact={big} tiny={!big} /></span> : null}
           </div>
         );
       })}

@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { TICKER, usd, type Chain } from '../lib/format';
+import { TICKER, qty, usd, type Chain } from '../lib/format';
 import { nativeUsd } from '../lib/market';
 
 // Like the extension: click any amount to switch every amount on the page between the chain's coin and USD.
@@ -41,9 +41,13 @@ const coinDigits = (n: number, compact = false) =>
     ? n.toLocaleString('en', n < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: n < 10 ? 1 : 0 })
     : n.toLocaleString('en', { maximumFractionDigits: n < 1 ? 4 : 2 });
 
+/** At most about four characters (no $ or coin mark), for the smallest spaces: 28, 2.8, 0.05, 1.2K. */
+export const tinyDigits = (n: number) =>
+  n >= 1000 ? qty(n) : n >= 10 ? String(Math.round(n)) : n >= 0.1 ? String(Math.round(n * 10) / 10) : n ? n.toPrecision(1) : '0';
+
 /** An amount in 1e9 units of the chain's coin (lamports, nano-BNB, nano-ETH). `signed` shows + for gains;
- *  `compact` rounds harder, for tight spaces. */
-export function Money({ v, signed = false, compact = false }: { v: number; signed?: boolean; compact?: boolean }) {
+ *  `compact` rounds harder, for tight spaces; `tiny` drops the $ or coin mark too, for the smallest (calendar days). */
+export function Money({ v, signed = false, compact = false, tiny = false }: { v: number; signed?: boolean; compact?: boolean; tiny?: boolean }) {
   const { chain, unit, toggle, coinUsd } = useMoney();
   const sign = v > 0 && signed ? '+' : v < 0 ? '−' : '';
   const abs = Math.abs(v) / 1e9;
@@ -62,7 +66,9 @@ export function Money({ v, signed = false, compact = false }: { v: number; signe
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && flip(e)}
     >
       <span key={unit} className="swap-in">
-        {unit === 'usd' ? (
+        {tiny ? (
+          unit === 'usd' && coinUsd == null ? '…' : `${sign}${tinyDigits(unit === 'usd' ? abs * coinUsd! : abs)}`
+        ) : unit === 'usd' ? (
           coinUsd == null ? '…' : `${sign}${usd(abs * coinUsd)}`
         ) : (
           <>
