@@ -113,10 +113,11 @@ Realtime for your own trades, 15 s polling otherwise).
 - Not decoded yet (priced from DexScreener/GeckoTerminal only): Meteora DLMM, Orca Whirlpools, Raydium CLMM/AMM v4,
   Rialto's own launch curve on RH. GMGN prices coins quoted in another pump.fun coin as if the quote were dollars (seen:
   $1.44M for a coin worth ~$0.05); we don't copy that.
-- Padre's token route is confirmed (`/trade/<solana|bsc|robinhood>/<token>`, public pages) and parsed exactly. Chart
-  lines and chart ticks on Axiom and Padre are still unchecked: their trading view needs a session in the browser being
-  tested (the owner's logins are in Opera, not the app's browser pane).
-- Real Chrome not fully verified for: side-panel auto-open, chart lines on Axiom/Padre (login needed).
+- Padre's token route is confirmed (`/trade/<solana|bsc|robinhood>/<token>`, public pages) and parsed exactly. Axiom
+  checked signed in (18 Dec 2026): token pages are `/token/<mint>?chain=sol`, the chart is TradingView in a same-origin
+  blob iframe plotting USD market cap, symbol `AXIOM-CHART-V1|TOKEN|SOL|USD|1|<MINT>|<MINT>`; chart-lines.js draws avg
+  buy / sell and order lines at the right market caps. Padre's chart is still unchecked (needs a signed-in session).
+- Real Chrome not fully verified for: side-panel auto-open, chart lines on Padre (login needed).
 - The site's live position values (holdings) are SOL-only; BSC/RH show "–".
 - When the site gets a real address: add it to the extension (`SITE_URL`, `link.ts` match in `manifest.json`) and to the
   Supabase auth redirect URLs.
