@@ -327,10 +327,10 @@ function Analysis({ p, style }: { p: ProfileData; style: Style | null }) {
 }
 
 const TABS = [
-  { k: 'holding', label: 'Holding' },
-  { k: 'history', label: 'Trade history' },
-  { k: 'top', label: 'Top trades' },
-  { k: 'coins', label: 'Most traded' },
+  { k: 'holding', label: 'Holding', short: 'Holding' },
+  { k: 'history', label: 'Trade history', short: 'History' },
+  { k: 'top', label: 'Top trades', short: 'Top' },
+  { k: 'coins', label: 'Most traded', short: 'Coins' },
 ] as const;
 
 /** Their coins, one tab at a time; the panel keeps its size and the list scrolls inside it. */
@@ -339,10 +339,10 @@ function Panel({ p, style, values }: { p: ProfileData; style: Style | null; valu
   return (
     <>
       <div className="pf-card-head">
-        <div className="pf-seg" role="tablist" aria-label="Show">
+        <div className="pf-seg pf-tabs" role="tablist" aria-label="Show">
           {TABS.map((t) => (
-            <button key={t.k} role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)}>
-              {t.label}
+            <button key={t.k} role="tab" aria-selected={tab === t.k} onClick={() => setTab(t.k)} title={t.label}>
+              <span className="lg">{t.label}</span><span className="sm">{t.short}</span>
               {t.k === 'holding' && <span className="pf-count">{p.holdings.length}</span>}
             </button>
           ))}
@@ -402,7 +402,7 @@ function TopCoins({ coins }: { coins: Style['top_coins'] }) {
   if (!coins?.length) return <p className="pf-empty">Their most traded coins show here after a few trades.</p>;
   return (
     <table className="data pf-table">
-      <thead><tr><th>Coin</th><th className="r">Trades</th><th className="r opt">Volume</th><th className="r">Banked profit</th></tr></thead>
+      <thead><tr><th>Coin</th><th className="r">Trades</th><th className="r opt">Volume</th><th className="r" title="Profit banked on this coin">Banked</th></tr></thead>
       <tbody>
         {coins.map((c) => {
           const v = Number(c.realised_lamports);
@@ -624,32 +624,34 @@ function Streak({ days }: { days: ProfileData['activity'] }) {
         </div>
       </div>
       <div className="pf-streak-body">
-      <dl className="pf-streak-stats">
-        <div><dt>Current</dt><dd className="num">{current}d</dd></div>
-        <div><dt>Best</dt><dd className="num">{best}d</dd></div>
-        <div><dt>Trades</dt><dd key={month} className="num swap-in">{trades}</dd></div>
-      </dl>
-      <div className="pf-heat-box">
-        <div key={month} className="pf-heat swap-in" onMouseLeave={() => setHover(null)}>
-          {cells.map((c, i) =>
-            c ? (
-              <i key={c.key} className={`${c.future ? 'future' : `l${level(c.n)}`}${hover?.key === c.key ? ' on' : ''}`} onMouseEnter={() => !c.future && setHover(c)}>{c.day}</i>
+        <div className="pf-heat-box">
+          <div key={month} className="pf-heat swap-in" onMouseLeave={() => setHover(null)}>
+            {cells.map((c, i) =>
+              c ? (
+                <i key={c.key} className={`${c.future ? 'future' : `l${level(c.n)}`}${hover?.key === c.key ? ' on' : ''}`} onMouseEnter={() => !c.future && setHover(c)}>{c.day}</i>
+              ) : (
+                <i key={i} className="blank" />
+              ),
+            )}
+          </div>
+        </div>
+        <div className="pf-streak-side">
+          <dl className="pf-streak-stats">
+            <div><dt>Current</dt><dd className="num">{current}d</dd></div>
+            <div><dt>Best</dt><dd className="num">{best}d</dd></div>
+            <div><dt>Trades</dt><dd key={month} className="num swap-in">{trades}</dd></div>
+          </dl>
+          <p className="pf-heat-line">
+            {hover ? (
+              <span key={hover.key} className="swap-in">
+                {new Date(hover.key).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' })}: <b className="num">{hover.n} trade{hover.n === 1 ? '' : 's'}</b>
+              </span>
             ) : (
-              <i key={i} className="blank" />
-            ),
-          )}
+              <span className="pf-legend muted">Fewer <i className="l0" /><i className="l1" /><i className="l2" /><i className="l3" /><i className="l4" /> More</span>
+            )}
+          </p>
         </div>
       </div>
-      </div>
-      <p className="pf-heat-line">
-        {hover ? (
-          <span key={hover.key} className="swap-in">
-            {new Date(hover.key).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}: <b className="num">{hover.n} trade{hover.n === 1 ? '' : 's'}</b>
-          </span>
-        ) : (
-          <span className="pf-legend muted">Fewer <i className="l0" /><i className="l1" /><i className="l2" /><i className="l3" /><i className="l4" /> More</span>
-        )}
-      </p>
     </>
   );
 }
