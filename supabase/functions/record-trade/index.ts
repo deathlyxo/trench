@@ -106,7 +106,8 @@ async function record(userId: string, account: Account, t: SyncTrade, m: ServerM
       // what the trade paid per token, fees and impact included
       price_usd: m && m.nativeUsd > 0 && t.native > 0 ? (t.native * m.nativeUsd) / t.qty : null,
       context: {
-        mcap_usd: t.mcapUsd, via: 'extension', filled_at: new Date(t.at).toISOString(),
+        // the profile shows where it filled; the check (verified / server_mcap_usd) compares the market cap before it
+        mcap_usd: t.fillMcapUsd ?? t.mcapUsd, spot_mcap_usd: t.mcapUsd, via: 'extension', filled_at: new Date(t.at).toISOString(),
         verified: !unverified, check: unverified, server_mcap_usd: m?.mcapUsd ?? null, server_source: m?.source ?? null,
       },
     },

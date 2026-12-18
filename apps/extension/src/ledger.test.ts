@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAINS } from './chains.ts';
-import { applyTrade, avgPrices, emptyState, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
+import { applyTrade, avgPrices, emptyState, filledMcap, rounds, exitValue, migrate, orderHit, posKey, precheck, quote, repairMcap, repairTrade, simulateFill, summary, triggerMcap, type Order, type Trade } from './ledger.ts';
 
 const POOL = { solReserve: 100, tokenReserve: 1_000_000, decimals: 0 };
 const TOKEN = { chain: 'bsc' as const, address: '0xabc', symbol: 'MEME', name: 'Meme', image: '' };
@@ -104,13 +104,13 @@ describe('avgPrices', () => {
   it('averages buys and sells of the current position by tokens, fees excluded', () => {
     const s = emptyState(0);
     // 0.99 net in for 1000 tokens at $500/BNB → $0.495; 1.98 net for 1000 → $0.99
-    applyTrade(s, trade({ ts: 10, side: 'buy', amount: 1, platformFee: 0.01, qtyDelta: 1000, cashDelta: -1.01, mcapUsd: 1e6 }));
-    applyTrade(s, trade({ ts: 11, side: 'buy', amount: 2, platformFee: 0.02, qtyDelta: 1000, cashDelta: -2.02, mcapUsd: 2e6 }));
+    applyTrade(s, trade({ ts: 10, side: 'buy', amount: 1, platformFee: 0.01, qtyDelta: 1000, cashDelta: -1.01, mcapUsd: 1e6, priceUsd: 0.495 }));
+    applyTrade(s, trade({ ts: 11, side: 'buy', amount: 2, platformFee: 0.02, qtyDelta: 1000, cashDelta: -2.02, mcapUsd: 2e6, priceUsd: 0.99 }));
     applyTrade(s, trade({ ts: 12, side: 'buy', status: 'failed_slippage', amount: 5, cashDelta: -0.0001 }));
     // a fill with no recorded market cap counts toward price but not toward the MC line
     applyTrade(s, trade({ ts: 12, side: 'buy', amount: 0.0101, platformFee: 0.0001, qtyDelta: 10, cashDelta: -0.0101, mcapUsd: null }));
     // sell 500 tokens: 1.2 gross (1.188 after 1% fee, minus 0.0001 network)
-    applyTrade(s, trade({ ts: 13, side: 'sell', amount: 500, qtyDelta: -500, cashDelta: 1.188 - 0.0001, platformFee: 0.012, networkFee: 0.0001, mcapUsd: 3e6 }));
+    applyTrade(s, trade({ ts: 13, side: 'sell', amount: 500, qtyDelta: -500, cashDelta: 1.188 - 0.0001, platformFee: 0.012, networkFee: 0.0001, mcapUsd: 3e6, priceUsd: 1.2 }));
     const a = avgPrices(s, 'bsc', '0xabc');
     expect(a.buyUsd).toBeCloseTo((0.99 + 1.98 + 0.01) * 500 / 2010);
     expect(a.buyMcap).toBeCloseTo(1.5e6);
@@ -131,16 +131,25 @@ describe('avgPrices', () => {
   });
 });
 
+describe('filledMcap', () => {
+  it('puts an entry where the fill actually paid, price impact included and our fee not', () => {
+    // live case (edge, a thin Meteora curve): 2 SOL bought at a $20.6K market cap paid ~10% over spot
+    const t = trade({ side: 'buy', amount: 2, platformFee: 0.02, qtyDelta: 1.98 / (1.1 * 3.81e-7), nativeUsd: 55, priceUsd: 3.81e-7 * 55, mcapUsd: 20_610 });
+    expect(filledMcap(t)).toBeCloseTo(22_671, 0);
+    expect(filledMcap({ ...t, mcapUsd: 0 })).toBe(0); // a drained pool has no market cap to scale
+  });
+});
+
 describe('rounds', () => {
   it("folds a coin's buys and sells into one round trip with average entry/exit MC and P&L", () => {
     const s = emptyState(0);
-    applyTrade(s, trade({ ts: 1, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 100_000 }));
-    applyTrade(s, trade({ ts: 2, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 300_000 }));
+    applyTrade(s, trade({ ts: 1, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 100_000, priceUsd: 0.5 }));
+    applyTrade(s, trade({ ts: 2, side: 'buy', qtyDelta: 1000, cashDelta: -0.1, mcapUsd: 300_000, priceUsd: 0.5 }));
     applyTrade(s, trade({ ts: 3, side: 'buy', status: 'failed_slippage', cashDelta: -0.0001 })); // ignored
-    applyTrade(s, trade({ ts: 4, side: 'sell', qtyDelta: -500, cashDelta: 0.05, mcapUsd: 400_000 }));
-    applyTrade(s, trade({ ts: 5, side: 'sell', qtyDelta: -1500, cashDelta: 0.173, mcapUsd: 600_000 }));
+    applyTrade(s, trade({ ts: 4, side: 'sell', qtyDelta: -500, cashDelta: 0.05, mcapUsd: 400_000, priceUsd: 0.05 }));
+    applyTrade(s, trade({ ts: 5, side: 'sell', qtyDelta: -1500, cashDelta: 0.173, mcapUsd: 600_000, priceUsd: 0.173 * 500 / 1500 }));
     // a second round in the same coin, still open
-    applyTrade(s, trade({ ts: 9, side: 'buy', qtyDelta: 10, cashDelta: -0.2, mcapUsd: 50_000 }));
+    applyTrade(s, trade({ ts: 9, side: 'buy', qtyDelta: 10, cashDelta: -0.2, mcapUsd: 50_000, priceUsd: 50 }));
 
     const [latest, first] = rounds(s.trades);
     expect(first).toMatchObject({ open: false, openedAt: 1, lastAt: 5, buys: 2, sells: 2 });

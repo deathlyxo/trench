@@ -17,8 +17,12 @@ export type SyncTrade = {
   qty: number;
   /** fees paid, in the chain's coin */
   fee: number;
-  /** market cap (USD) the fill was made at; 0 for a drained (rugged) pool */
+  /** market cap (USD) when the fill was made (before its own price impact); 0 for a drained (rugged) pool. Checked
+   * against the server's reading. */
   mcapUsd: number;
+  /** market cap (USD) the fill actually executed at (impact and coin tax in): shown on the profile. Older extensions
+   * don't send it: then mcapUsd. */
+  fillMcapUsd?: number;
   /** when it filled (ms since epoch) */
   at: number;
   /** Solana: the PumpSwap pool the extension priced it from; read on chain and checked, never trusted as is */
@@ -59,6 +63,7 @@ export function parseSync(body: unknown): SyncTrade | { error: string } {
     qty: b.qty!,
     fee: b.fee,
     mcapUsd: b.mcapUsd!,
+    fillMcapUsd: typeof b.fillMcapUsd === 'number' && Number.isFinite(b.fillMcapUsd) && b.fillMcapUsd >= 0 ? b.fillMcapUsd : undefined,
     at: b.at!,
     pool: b.pool ?? undefined,
     symbol: String(b.symbol ?? '').slice(0, 32), // shown on profiles as plain text

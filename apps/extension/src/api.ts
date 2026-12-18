@@ -3,7 +3,7 @@
 // either way; the server checks each one before recording it.
 import { createClient, type Session } from '@supabase/supabase-js';
 import * as images from './images.ts';
-import type { Trade } from './ledger.ts';
+import { filledMcap, type Trade } from './ledger.ts';
 
 declare const __SUPABASE_URL__: string;
 declare const __SUPABASE_ANON_KEY__: string;
@@ -72,6 +72,8 @@ export function syncBody(t: Trade) {
     qty: Math.abs(t.qtyDelta),
     fee: t.platformFee + t.networkFee,
     mcapUsd: t.mcapUsd,
+    // where it actually filled (price impact and coin tax in), shown on the profile as the entry / exit
+    fillMcapUsd: filledMcap(t) ?? undefined,
     at: t.ts,
     // a PumpSwap pool the server can read on chain (DexScreener often doesn't list migrated pools)
     pool: t.dex === 'pumpswap' ? t.pair : undefined,

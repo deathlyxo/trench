@@ -332,12 +332,26 @@ export function applyTrade(s: WalletState, trade: Trade, mark?: { pool: Position
   return s;
 }
 
+/**
+ * The market cap a fill actually executed at: the market cap before it, scaled by what it paid (or got) per token over
+ * the spot price. Price impact and the coin's own tax are in; our fee isn't. A 2 SOL buy into a thin curve fills ~10%
+ * above the market cap shown when it was placed: terminals show your entry where you actually paid, and so do we.
+ * The recorded mcapUsd stays the market cap before the fill (what the server checks against its own reading).
+ */
+export function filledMcap(t: Trade): number | null {
+  if (!(t.mcapUsd! > 0) || !(t.priceUsd > 0) || !(t.nativeUsd > 0) || !t.qtyDelta) return t.mcapUsd ?? null;
+  const native = t.side === 'buy' ? t.amount - t.platformFee : t.cashDelta + t.platformFee + t.networkFee;
+  if (!(native > 0)) return t.mcapUsd;
+  const paid = (native / Math.abs(t.qtyDelta)) * t.nativeUsd;
+  return t.mcapUsd! * (paid / t.priceUsd);
+}
+
 export type AvgPrices = { buyUsd: number | null; sellUsd: number | null; buyMcap: number | null; sellMcap: number | null; buys: number; sells: number };
 
 /**
  * Average execution price (and market cap) of the buys and sells in the current position, weighted by tokens.
  * "Current" = since the position was last opened, so an old closed round trip doesn't skew the lines.
- * Fees are left out: the lines mark where on the chart the fills happened.
+ * Fees are left out: the lines mark where on the chart the fills happened (at the price each paid, impact included).
  */
 export function avgPrices(s: WalletState, chain: Chain, address: string): AvgPrices {
   const p = s.positions[posKey(chain, address)];
@@ -351,13 +365,15 @@ export function avgPrices(s: WalletState, chain: Chain, address: string): AvgPri
       const q = t.qtyDelta;
       bq += q;
       bUsd += (t.amount - t.platformFee) * t.nativeUsd;
-      if (t.mcapUsd) { bMc += t.mcapUsd * q; bMq += q; }
+      const mc = filledMcap(t);
+      if (mc) { bMc += mc * q; bMq += q; }
       out.buys++;
     } else {
       const q = -t.qtyDelta;
       sq += q;
       sUsd += (t.cashDelta + t.platformFee + t.networkFee) * t.nativeUsd;
-      if (t.mcapUsd) { sMc += t.mcapUsd * q; sMq += q; }
+      const mc = filledMcap(t);
+      if (mc) { sMc += mc * q; sMq += q; }
       out.sells++;
     }
   }
@@ -410,7 +426,8 @@ export function rounds(trades: Trade[]): Round[] {
       r.qty += t.qtyDelta;
       r.spent += -t.cashDelta;
       r.buys++;
-      if (t.mcapUsd) { r.bMc += t.mcapUsd * t.qtyDelta; r.bq += t.qtyDelta; }
+      const mc = filledMcap(t);
+      if (mc) { r.bMc += mc * t.qtyDelta; r.bq += t.qtyDelta; }
     } else {
       const sold = -t.qtyDelta;
       const before = r.qty;
@@ -418,7 +435,8 @@ export function rounds(trades: Trade[]): Round[] {
       r.received += t.cashDelta;
       r.pnl += t.pnl ?? 0;
       r.sells++;
-      if (t.mcapUsd) { r.sMc += t.mcapUsd * sold; r.sq += sold; }
+      const mc = filledMcap(t);
+      if (mc) { r.sMc += mc * sold; r.sq += sold; }
       // same closing rule as applyTrade
       if (sold / before >= 0.999999 || r.qty <= before * 1e-9) {
         open.delete(key);
